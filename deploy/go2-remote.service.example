@@ -1,0 +1,16 @@
+[Unit]
+Description=Go2 Remote read-only viewer
+After=network.target
+
+[Service]
+Type=simple
+User=unitree
+WorkingDirectory=/home/unitree/go2-remote
+ExecStart=/usr/bin/python3 -m go2_remote --config /home/unitree/go2-remote/config.local.json
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

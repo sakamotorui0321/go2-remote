@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+config.local.json
+go2-reference-*/
+*.bag
+*.pcd
+*.log
+artifacts/

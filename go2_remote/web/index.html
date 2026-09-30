@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Go2 Remote</title><link rel="stylesheet" href="/style.css"></head>
+<body><main>
+<header><div><p class="eyebrow">GO2 / RESEARCH VIEWER</p><h1>Go2 Remote</h1></div><span class="badge">閲覧専用・ひな形</span></header>
+<p id="app-status" role="status">アプリに接続中…</p>
+<section><div class="toolbar"><h2>カメラと深度マップ</h2>
+<label>表示 <select id="view"><option value="/all">6画面</option><option value="/color">RealSense 花検出</option><option value="/depth">深度</option><option value="/map">俯瞰マップ</option><option value="/3d">3D表示</option></select></label>
+<button id="connect" disabled>映像に接続</button><button id="disconnect" disabled>映像を切断</button></div>
+<p id="stream-status" role="status">未接続。既存の8086番配信を利用します。</p>
+<div class="frame"><img id="stream" alt="Go2の映像。接続ボタンで表示します" hidden></div>
+<p class="muted">映像・自己位置の鮮度は未検証です。画像が表示されても、センサー更新の継続を保証しません。3DはRealSense由来で、LiDAR表示は未実装です。</p></section>
+<div class="grid"><section><h2>LiDAR</h2><p>次の実装対象</p><p class="muted">/unilidar/cloud の間引きと、受信時刻付きの点群表示を追加予定。</p></section>
+<section><h2>移動・旋回</h2><p>未実装</p><p class="muted">このプログラムは移動指令を送信しません。操作権限、速度制限、通信断停止を検証してから追加します。</p></section></div>
+<footer>Go2内の既存プログラムは別サービスとして利用します。</footer>
+</main><script src="/app.js"></script></body></html>
