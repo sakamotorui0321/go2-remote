@@ -6,7 +6,9 @@
 
 PCの8091サイトには操作UIを反映。21:39頃にGo2のSSHが復帰し、commit `4c0ee6a`を`/home/unitree/go2-hold-4c0ee6a`へ配備した。転送前後のアーカイブSHA-256が一致。Go2のPython 3.8でcompileallと制御テスト10件が成功。実機指令は一度も送信していない。独立した18091の模擬サーバーでUIを確認した。
 
-Go2の`/api/sport/request`は購読端点1件（Best Effort/Volatile）、既存DDS配信端点9件。端点の存在は指令の送受信を証明しない。新規実装のReliable publisherとはQoS互換。RequestPolicyのpriority/noreplyフィールドも既存Foxy環境で確認済み。ユーザーのsudo実行待ちで、起動サービス適用・ROS指令の実受信・実走・バッテリー交換後の復旧試験は未実施。
+Go2の`/api/sport/request`は購読端点1件（Best Effort/Volatile）、既存DDS配信端点9件。端点の存在は指令の送受信を証明しない。新規実装のReliable publisherとはQoS互換。RequestPolicyのpriority/noreplyフィールドも既存Foxy環境で確認済み。
+
+21:41にユーザーがsudoでインストーラーを実行。両起動サービスのenabled/active、eth0の123.18→1.2の順序を確認。PCの8091を経由し、模擬操作権限が期限切れで失効すること、正面とRealSense RGBのJPEG取得を確認した（画像の撮影時刻は未取得）。ROS指令の実受信・実走・バッテリー交換後の復旧試験は未実施。
 
 既存`forward_m.py`にはBalanceStand後にTrotRun(API 1062)へ切り替える処理がある。以前の小刻みな動きの原因と断定はできない。新実装はこの変更を行わない。`joy_governor`、`forward_m`、`wander`等の対象プロセスは当該照会時点では見つからなかったが、MCU側DDS配信との競合は実機確認が必要。
 
@@ -28,7 +30,7 @@ Go2の`/api/sport/request`は購読端点1件（Best Effort/Volatile）、既存
 
 QoSはReliable/depth 1、有効期間150ms。搭載機の実際の購読QoS、Request型、既存joy_governor等との競合、運動モードを読み取り確認してから実機有効化する。Go2ではFoxyと既存CycloneDDS環境を使う。PCのJazzyを混ぜない。
 
-## Go2起動設定（準備済み・未配備）
+## Go2起動設定（配備・初回起動済み、再起動試験は未実施）
 
 リポジトリを`/home/unitree/`下の空白を含まない専用ディレクトリへ配備し、既存8090プロセスを確認してから次を実行する。sudo入力は本人の端末内で行う。
 
