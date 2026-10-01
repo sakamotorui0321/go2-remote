@@ -1,0 +1,123 @@
+"""Optional read-only ROS bridge. Never creates publishers or service clients."""
+import math
+import struct
+import threading
+import time
+
+TOPICS = {'external-lidar': '/unilidar/cloud', 'body-lidar': '/utlidar/cloud_deskewed'}
+
+
+def xyz_points(message, limit=6000):
+    """Decode organized PointCloud2 data including row padding and endianness."""
+    fields = {f.name: f for f in message.fields}
+    formats = {7: 'f', 8: 'd'}
+    decoders = []
+    for name in ('x', 'y', 'z'):
+        field = fields[name]
+        decoder = struct.Struct(('>' if message.is_bigendian else '<') + formats[field.datatype])
+        if field.offset < 0 or field.offset + decoder.size > message.point_step:
+            raise ValueError('Invalid point field offset')
+        decoders.append((field.offset, decoder))
+    total = message.width * message.height
+    stride = max(1, math.ceil(total / limit))
+    result = []
+    for index in range(0, total, stride):
+        row, col = divmod(index, message.width)
+        offset = row * message.row_step + col * message.point_step
+        point = [d.unpack_from(message.data, offset + o)[0] for o, d in decoders]
+        if all(math.isfinite(v) for v in point):
+            result.append([round(v, 3) for v in point])
+    return result
+
+
+class SensorBridge:
+    def __init__(self, enabled=False):
+        self.lock = threading.Lock()
+        self.enabled = enabled
+        self.error = None
+        self.wanted = None
+        self.requested_at = 0
+        self.clouds = {}
+        self.thread = None
+        self.closed = threading.Event()
+        if enabled:
+            self.thread = threading.Thread(target=self.run, daemon=True)
+            self.thread.start()
+
+    def get_cloud(self, source, limit):
+        now = time.monotonic()
+        with self.lock:
+            self.wanted, self.requested_at = source, now
+            data = self.clouds.get(source)
+            base = {'source': source, 'topic': TOPICS[source], 'bridge_enabled': self.enabled,
+                    'error': self.error, 'age_seconds': None, 'points': [], 'state': 'waiting'}
+            if not self.enabled or self.error:
+                base['state'] = 'unavailable'
+            elif data:
+                age = now - data['received']
+                base.update({k: v for k, v in data.items() if k not in ('received', 'points')})
+                base['age_seconds'] = round(age, 3)
+                base['state'] = 'fresh' if age < 2 else 'stale'
+                if age < 2:
+                    step = max(1, math.ceil(len(data['points']) / limit))
+                    base['points'] = data['points'][::step]
+            return base
+
+    def run(self):
+        context = node = executor = None
+        try:
+            import rclpy
+            from rclpy.context import Context
+            from rclpy.executors import SingleThreadedExecutor
+            from rclpy.qos import qos_profile_sensor_data
+            from sensor_msgs.msg import PointCloud2
+            context = Context()
+            rclpy.init(context=context)
+            node = rclpy.create_node('go2_remote_readonly', context=context)
+            executor = SingleThreadedExecutor(context=context)
+            executor.add_node(node)
+            subscription = None
+            active = None
+            def callback(message):
+                now = time.monotonic()
+                with self.lock:
+                    last = self.clouds.get(active)
+                if last and now - last['received'] < 0.18:
+                    return
+                try:
+                    points = xyz_points(message)
+                    with self.lock:
+                        self.clouds[active] = {'points': points, 'received': now,
+                            'received_unix': time.time(), 'frame': message.header.frame_id,
+                            'input_points': message.width * message.height,
+                            'sequence': (last['sequence'] + 1) if last else 1}
+                except (ValueError, KeyError, struct.error) as exc:
+                    with self.lock:
+                        self.error = 'PointCloud2 decode: ' + str(exc)
+            while not self.closed.is_set():
+                with self.lock:
+                    wanted = self.wanted if time.monotonic() - self.requested_at < 3 else None
+                if wanted != active:
+                    if subscription:
+                        node.destroy_subscription(subscription)
+                        subscription = None
+                    active = wanted
+                    if active:
+                        subscription = node.create_subscription(PointCloud2, TOPICS[active],
+                                                                callback, qos_profile_sensor_data)
+                executor.spin_once(timeout_sec=0.1)
+        except Exception as exc:
+            with self.lock:
+                self.error = type(exc).__name__ + ': ' + str(exc)
+        finally:
+            if executor:
+                executor.shutdown()
+            if node:
+                node.destroy_node()
+            if context and context.ok():
+                context.shutdown()
+
+    def close(self):
+        self.closed.set()
+        if self.thread:
+            self.thread.join(timeout=3)

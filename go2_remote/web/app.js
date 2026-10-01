@@ -4,14 +4,16 @@ const sources = {
   front: {name: '本体 / 正面カメラ', origin: 'front_origin', path: '/stream', note: '本体の前面カメラ配信（8080番）を使用します。'},
   rgb: {name: '外付け / RealSense RGB', origin: 'stream_origin', path: '/color', note: '既存の花検出枠付きカラー映像です。未加工RGBの配信は今後追加します。'},
   depth: {name: '外付け / RealSense Depth', origin: 'stream_origin', path: '/depth', note: '深度の疑似カラー映像です。数値の深度データではありません。'},
-  'body-lidar': {name: '本体 / LiDAR 点群', note: '点群表示は未接続です。ROSトピックと本体センサーの対応を確認して追加します。'},
-  'external-lidar': {name: '外付け / LiDAR 点群', note: '点群表示は未接続です。接続機器とトピックの対応を確認して追加します。'},
+  'body-lidar': {cloud: true, name: '本体 / LiDAR 点群', note: '本体候補 /utlidar/cloud_deskewed：現在は受信未確認です。点群が届くと表示します。'},
+  'external-lidar': {cloud: true, name: '外付け / LiDAR 点群', note: 'L2 /unilidar/cloud：センサー座標系の点群です。機器の取付位置は未確認。ドラッグで回転、ホイールで拡大。'},
   all: {name: '補助表示 / 6画面', origin: 'stream_origin', path: '/all', note: '既存の合成映像です。LiDAR点群は含まれません。'},
   map: {name: '補助表示 / 俯瞰マップ', origin: 'stream_origin', path: '/map', note: 'RealSenseの深度と自己位置から作ったマップです。'},
   '3d': {name: '補助表示 / RealSense 3D', origin: 'stream_origin', path: '/3d', note: 'RealSense由来の3D描画映像です。LiDAR点群ではありません。'},
 };
 let config = null, selected = 'front', active = false;
 let image = $('stream');
+const receiver = new SensorReceiver(() => image);
+const supported = source => source.path || (source.cloud && config && config.sensor_bridge);
 function event(message) { $('event-status').textContent = message; }
 function releaseImage() {
   const old = image;
@@ -22,16 +24,22 @@ function releaseImage() {
   old.replaceWith(image);
 }
 function stop(announce = true) {
-  active = false; releaseImage();
+  active = false; receiver.stop(); releaseImage();
   $('placeholder').hidden = false; $('disconnect').disabled = true;
-  $('feed-state').textContent = sources[selected].path ? '未接続' : '未実装';
+  $('feed-state').textContent = supported(sources[selected]) ? '未接続' : '受信機能未起動';
   $('stream-status').textContent = 'センサー鮮度：未検証';
   if (announce) event('映像受信を切断しました（実機の停止操作ではありません）');
 }
 function start() {
   const source = sources[selected];
-  if (!config || !source.path) return;
+  if (!config || !supported(source)) return;
   stop(false); active = true;
+  if (config.sensor_bridge) {
+    $('placeholder').hidden = true; $('disconnect').disabled = false;
+    $('feed-state').textContent = '受信要求中';
+    receiver.start(selected, !!source.cloud);
+    event(source.name + 'の受信を開始しました'); return;
+  }
   const current = image;
   current.hidden = false; $('placeholder').hidden = true; $('disconnect').disabled = false;
   $('feed-state').textContent = '接続要求中';
@@ -53,19 +61,20 @@ function selectSource(key) {
   const source = sources[key];
   $('source-title').textContent = source.name; $('empty-title').textContent = source.name;
   $('empty-description').textContent = source.path ? '「映像に接続」で配信を表示します。' : source.note;
-  $('source-note').textContent = source.note; $('connect').disabled = !config || !source.path;
-  $('feed-state').textContent = source.path ? '未接続' : '未実装';
+  $('source-note').textContent = source.note; $('connect').disabled = !config || !supported(source);
+  $('feed-state').textContent = supported(source) ? '未接続' : '受信機能未起動';
   document.querySelectorAll('[data-source]').forEach((button) => {
     const chosen = button.dataset.source === key;
     button.classList.toggle('selected', chosen); button.setAttribute('aria-pressed', String(chosen));
   });
   $('extra-view').value = ['all', 'map', '3d'].includes(key) ? key : '';
   event(source.name + 'を選択しました');
-  if (resume && source.path) start();
+  if (resume && supported(source)) start();
   return true;
 }
  document.querySelectorAll('[data-source]').forEach((button) => button.addEventListener('click', () => selectSource(button.dataset.source)));
 $('extra-view').addEventListener('change', () => selectSource($('extra-view').value));
+$('quality').addEventListener('change', () => { if (active) start(); });
 $('connect').addEventListener('click', start); $('disconnect').addEventListener('click', () => stop());
 $('panel-toggle').addEventListener('click', () => {
   const expanded = $('panel-toggle').getAttribute('aria-expanded') === 'true';
@@ -116,7 +125,7 @@ async function health() {
   finally { clearTimeout(timer); }
 }
 async function init() {
-  try { const response = await fetch('/api/config'); if (!response.ok) throw new Error(); config = await response.json(); selectSource('front'); }
+  try { const response = await fetch('/api/config'); if (!response.ok) throw new Error(); config = await response.json(); $('quality').disabled = !config.sensor_bridge; selectSource('front'); }
   catch (_) { event('設定を取得できません。ページを再読み込みしてください。'); }
   await health();
 }

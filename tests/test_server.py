@@ -43,12 +43,23 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(data['stream_origin'], 'http://127.0.0.1:8086')
 
     def test_static_files_and_no_path_traversal(self):
-        for path in ('/', '/app.js', '/style.css'):
+        for path in ('/', '/app.js', '/style.css', '/cloud.js', '/receiver.js'):
             with self.client.open(self.base + path) as response:
                 self.assertEqual(response.status, 200)
         with self.assertRaises(urllib.error.HTTPError) as result:
             self.client.open(self.base + '/../config.local.json')
         self.assertEqual(result.exception.code, 404)
+
+    def test_sensor_endpoints_validate_and_require_explicit_enable(self):
+        for path, status in (('/api/cloud?source=unknown',400),
+                             ('/api/cloud?limit=99999999',400),
+                             ('/api/frame?source=http://example.com',400),
+                             ('/api/frame?quality=bad',400),
+                             ('/api/frame?source=front',503),
+                             ('/api/cloud?source=external-lidar',503)):
+            with self.assertRaises(urllib.error.HTTPError) as result:
+                self.client.open(self.base+path)
+            self.assertEqual(result.exception.code,status)
 
     def test_config_rejects_public_bind_and_embedded_password(self):
         for data in ({'bind': '0.0.0.0'}, {'stream_origin': 'http://user:secret@localhost'},
