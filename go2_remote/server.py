@@ -2,6 +2,7 @@
 import argparse
 import json
 import threading
+import ipaddress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -36,7 +37,7 @@ def load_config(path=None):
     return config
 
 
-def handler_for(config, sensors=None, desktop=None):
+def handler_for(config, sensors=None, desktop=None, control=None):
     if sensors is not None and desktop is not None:
         raise ValueError('Choose either local sensors or desktop upstream')
     backend = desktop if desktop is not None else sensors
@@ -106,8 +107,8 @@ def handler_for(config, sensors=None, desktop=None):
                     except UpstreamUnavailable:
                         upstream = {'reachable': None, 'state': 'busy'}
                 self.send_json(200, {
-                    'app': 'go2-remote', 'mode': 'read-only',
-                    'control_enabled': False,
+                    'app': 'go2-remote', 'mode': 'hold-control' if control else 'read-only',
+                    'control_enabled': control is not None,
                     'sensors': {'front': 'unknown', 'realsense': 'unknown',
                                 'lidar': 'on-demand' if backend else 'disabled', 'odometry': 'unknown'},
                     'deployment': 'desktop' if desktop else 'go2' if sensors else 'legacy',
@@ -124,6 +125,7 @@ def handler_for(config, sensors=None, desktop=None):
                 self.send_json(200, result)
                 return
             files = {'/': ('index.html', 'text/html; charset=utf-8'),
+                     '/control.js': ('control.js', 'text/javascript; charset=utf-8'),
                      '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
                      '/style.css': ('style.css', 'text/css; charset=utf-8'),
                      '/cloud.js': ('cloud.js', 'text/javascript; charset=utf-8'),
@@ -135,12 +137,41 @@ def handler_for(config, sensors=None, desktop=None):
             self.send_bytes(200, (WEB / name).read_bytes(), kind)
 
         def do_POST(self):
-            # Deliberately no actuation backend, even if a client bypasses UI.
-            self.send_json(403, {'error': 'control_disabled',
-                                 'message': 'Robot control is not implemented'})
+            if control is None:
+                self.send_json(403, {'error': 'control_disabled'})
+                return
+            if self.path != '/api/control':
+                self.send_json(404, {'error': 'not_found'})
+                return
+            # Cross-origin forms/fetch cannot send commands, including on the tailnet.
+            try:
+                hostname = urlsplit('http://' + self.headers.get('Host', '')).hostname
+                ip = ipaddress.ip_address(hostname) if hostname != 'localhost' else None
+                allowed_host = hostname == 'localhost' or ip.is_loopback or ip in ipaddress.ip_network('100.64.0.0/10')
+            except ValueError:
+                allowed_host = False
+            if (not allowed_host or self.headers.get('X-Go2-Control') != '1' or
+                    self.headers.get('Origin') != 'http://' + self.headers.get('Host', '') or
+                    self.headers.get('Content-Type') != 'application/json' or
+                    self.headers.get('Transfer-Encoding')):
+                self.send_json(403, {'error': 'origin_rejected'})
+                return
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 1 <= length <= 2048:
+                    raise ValueError('invalid_length')
+                self.connection.settimeout(.5)
+                data = json.loads(self.rfile.read(length))
+                if not isinstance(data, dict):
+                    raise ValueError('invalid_command')
+                self.send_json(200, control.command(data))
+            except (ValueError, TypeError) as exc:
+                self.send_json(409, {'error': str(exc)})
+            except (OSError, RuntimeError):
+                self.send_json(503, {'error': 'control_unavailable'})
 
         def log_message(self, fmt, *args):
-            if urlsplit(self.path).path not in ('/api/frame', '/api/cloud', '/api/status'):
+            if urlsplit(self.path).path not in ('/api/frame', '/api/cloud', '/api/status', '/api/control'):
                 super().log_message(fmt, *args)
 
     return Handler
@@ -149,6 +180,7 @@ def handler_for(config, sensors=None, desktop=None):
 def main():
     parser = argparse.ArgumentParser(description='Go2 read-only viewer scaffold')
     parser.add_argument('--config', help='Path to a local JSON configuration')
+    parser.add_argument('--control', choices=('dry-run', 'live'), help='Explicitly enable hold controls; live publishes velocity')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--sensors', action='store_true', help='Enable local MJPEG reads and read-only ROS point clouds')
     modes.add_argument('--desktop-upstream', help='Process data from a Go2 viewer through a loopback SSH forward')
@@ -189,14 +221,26 @@ def main():
     else:
         Server = ThreadingHTTPServer
     sensors = SensorBridge(enabled=True) if args.sensors else None
-    with Server((config['bind'], config['port']), handler_for(config, sensors, desktop)) as server:
-        print('Go2 viewer: http://%s:%s (read-only)' %
-              (config['bind'], config['port']), flush=True)
+    control = output = None
+    if args.control:
+        from .control import MotionLease, ControlRelay, RosVelocity
+        if desktop:
+            control = ControlRelay(args.desktop_upstream)
+        else:
+            output = RosVelocity() if args.control == 'live' else None
+            control = MotionLease(output or (lambda velocity: None), mode=args.control)
+    with Server((config['bind'], config['port']), handler_for(config, sensors, desktop, control)) as server:
+        print('Go2 viewer: http://%s:%s (%s)' %
+              (config['bind'], config['port'], args.control or 'read-only'), flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
         finally:
+            if control:
+                control.close()
+            if output:
+                output.close()
             if sensors:
                 sensors.close()
             if desktop:

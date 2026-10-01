@@ -25,6 +25,22 @@ for port in ports:
 PY
 ssh_pid=
 app_pid=
+tunnel_loop() {
+  child=
+  trap 'if [[ -n $child ]]; then kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; fi; exit 0' TERM INT
+  while true; do
+    ssh -N -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes \
+      -o StrictHostKeyChecking=yes -o ConnectTimeout=8 -o ExitOnForwardFailure=yes \
+      -o ServerAliveInterval=2 -o ServerAliveCountMax=2 \
+      -L "127.0.0.1:${tunnel_port}:127.0.0.1:8090" "$host" &
+    child=$!
+    wait "$child" || true
+    child=
+    sleep 2 & child=$!
+    wait "$child" || true
+    child=
+  done
+}
 cleanup() {
   trap - EXIT INT TERM
   for pid in "$app_pid" "$ssh_pid"; do
@@ -34,14 +50,11 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-ssh -N -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes \
-  -o StrictHostKeyChecking=yes -o ConnectTimeout=8 -o ExitOnForwardFailure=yes \
-  -o ServerAliveInterval=10 -o ServerAliveCountMax=3 \
-  -L "127.0.0.1:${tunnel_port}:127.0.0.1:8090" "$host" &
+tunnel_loop &
 ssh_pid=$!
-python3 -m go2_remote --desktop-upstream "http://127.0.0.1:${tunnel_port}" --port "$port" &
+python3 -m go2_remote --desktop-upstream "http://127.0.0.1:${tunnel_port}" --port "$port" --control dry-run &
 app_pid=$!
-# Stop the paired process on failure. Restart the script after reconnecting.
+# Keep the website available during Go2 reboots; only the tunnel retries.
 set +e
 wait -n "$ssh_pid" "$app_pid"
 status=$?

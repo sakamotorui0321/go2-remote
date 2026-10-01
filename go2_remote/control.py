@@ -1,0 +1,155 @@
+"""Short, non-renewable-without-a-fresh-ack motion leases on the Go2."""
+import json
+import secrets
+import threading
+import time
+import urllib.request
+
+from .desktop import validate_upstream, NoRedirect
+
+DIRECTIONS = {'forward': (.15, 0., 0.), 'back': (-.15, 0., 0.),
+              'left': (0., .10, 0.), 'right': (0., -.10, 0.),
+              'turn-left': (0., 0., .30), 'turn-right': (0., 0., -.30)}
+ZERO = (0., 0., 0.)
+
+
+class MotionLease:
+    """All output and lease mutations share a lock; stop cannot race a tick.
+
+    Every response issues a single-use challenge expiring on the robot clock.
+    Buffered/replayed requests cannot keep renewing a disconnected operator.
+    Expiry revokes the entire session; recovery requires a new pointer press.
+    """
+    ttl = .4
+
+    def __init__(self, output, clock=time.monotonic, start=True, mode='dry-run'):
+        self.output, self.clock, self.mode = output, clock, mode
+        self.lock = threading.RLock()
+        self.token = self.nonce = None
+        self.deadline = 0
+        self.target = self.velocity = ZERO
+        self.stop_until = 0
+        self.error = None
+        self.closed = threading.Event()
+        self.thread = None
+        if start:
+            self.thread = threading.Thread(target=self.run, daemon=True)
+            self.thread.start()
+
+    def revoke(self):
+        if self.token or self.velocity != ZERO:
+            self.stop_until = self.clock() + .5
+        self.token = self.nonce = None
+        self.target = self.velocity = ZERO
+
+    def expire(self):
+        if self.token and self.clock() >= self.deadline:
+            self.revoke()
+
+    def command(self, data):
+        with self.lock:
+            self.expire()
+            action = data.get('action')
+            if action == 'status':
+                return {'mode': self.mode, 'busy': bool(self.token), 'error': self.error,
+                        'ttl_ms': 400, 'publish_hz': 20}
+            if self.error:
+                raise ValueError('publisher_failed')
+            if action == 'arm':
+                if self.token:
+                    raise ValueError('operator_busy')
+                self.token = secrets.token_urlsafe(24)
+                self.deadline = self.clock() + self.ttl
+            elif action == 'stop':
+                if self.token and secrets.compare_digest(str(data.get('token', '')), self.token):
+                    self.revoke()
+                    self.output(ZERO)
+                return {'stopped': True}
+            elif action == 'hold':
+                if not self.token or data.get('token') != self.token:
+                    raise ValueError('lease_expired')
+                if data.get('nonce') != self.nonce or data.get('direction') not in DIRECTIONS:
+                    self.revoke()
+                    raise ValueError('invalid_command')
+                self.target = DIRECTIONS[data['direction']]
+                self.deadline = self.clock() + self.ttl
+            else:
+                raise ValueError('invalid_action')
+            self.nonce = secrets.token_urlsafe(24)
+            return {'token': self.token, 'nonce': self.nonce, 'mode': self.mode, 'ttl_ms': 400}
+
+    def tick(self):
+        with self.lock:
+            self.expire()
+            if self.token and self.target != ZERO:
+                # Fixed 20 Hz; ramp up over ~0.3 s. Stop bypasses the ramp.
+                self.velocity = tuple(v + max(-s, min(s, t-v)) for v, t, s in
+                                      zip(self.velocity, self.target, (.025, .025, .05)))
+                self.output(self.velocity)
+            elif self.clock() < self.stop_until:
+                self.output(ZERO)
+
+    def run(self):
+        while not self.closed.wait(.05):
+            try:
+                self.tick()
+            except Exception as exc:
+                with self.lock:
+                    self.revoke()
+                    self.error = type(exc).__name__
+
+    def close(self):
+        with self.lock:
+            active = bool(self.token) or self.velocity != ZERO
+            self.revoke()
+            if active:
+                self.output(ZERO)
+        self.closed.set()
+        if self.thread:
+            self.thread.join(timeout=1)
+
+
+class ControlRelay:
+    """Separate HTTP lane; no retries, command queue or image semaphore."""
+    def __init__(self, upstream):
+        self.upstream = validate_upstream(upstream)
+        self.client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+
+    def command(self, data):
+        request = urllib.request.Request(self.upstream + '/api/control',
+            data=json.dumps(data).encode(), headers={'Content-Type': 'application/json',
+            'X-Go2-Control': '1', 'Origin': self.upstream})
+        with self.client.open(request, timeout=.3) as response:
+            return json.loads(response.read(4096))
+
+    def close(self):
+        pass
+
+
+class RosVelocity:
+    """Only Move(1008), never posture, gait, service switching or recovery."""
+    def __init__(self):
+        import rclpy
+        from rclpy.context import Context
+        from rclpy.duration import Duration
+        from rclpy.qos import QoSProfile, ReliabilityPolicy
+        from unitree_api.msg import Request
+        self.rclpy, self.Request = rclpy, Request
+        self.context = Context()
+        rclpy.init(context=self.context)
+        self.node = rclpy.create_node('go2_remote_velocity', context=self.context)
+        self.publisher = self.node.create_publisher(Request, '/api/sport/request',
+            QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                       lifespan=Duration(seconds=.15)))
+
+    def __call__(self, velocity):
+        msg = self.Request()
+        msg.header.identity.id = time.time_ns()
+        msg.header.identity.api_id = 1008
+        msg.header.policy.noreply = True
+        msg.parameter = json.dumps(dict(zip(('x', 'y', 'z'), velocity)))
+        self.publisher.publish(msg)
+
+    def close(self):
+        self.node.destroy_node()
+        self.rclpy.shutdown(context=self.context)

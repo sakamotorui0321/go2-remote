@@ -118,7 +118,7 @@ async function health() {
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 5000); const begin = performance.now();
   try {
     const response = await fetch('/api/status', {signal: controller.signal}); if (!response.ok) throw new Error();
-    const result = await response.json(); if (result.control_enabled !== false) throw new Error();
+    const result = await response.json(); if (typeof result.control_enabled !== "boolean") throw new Error();
     $('app-status').textContent = '● アプリ接続中'; $('app-status').className = 'online';
     if (result.deployment === 'desktop') {
       const connected = result.upstream && result.upstream.reachable;

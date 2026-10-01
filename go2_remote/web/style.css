@@ -4,3 +4,5 @@
 /* Keep the folded selector only as wide as its label and chevron. */
 .source-panel:has(> #panel-toggle[aria-expanded="false"]){width:fit-content;padding:8px 12px;align-self:flex-end}
 #panel-toggle[aria-expanded="false"]{width:auto;gap:12px;align-items:center;padding:2px 0;white-space:nowrap}
+
+[data-motion]{touch-action:none;user-select:none} [data-motion].held{background:#197658;color:white}
