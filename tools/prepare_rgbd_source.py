@@ -38,6 +38,13 @@ def prepare(raw):
             '    odom.start()\n')
     replace('    from ultralytics import YOLO\n    model = YOLO(WEIGHTS)\n',
             '    model = None\n    if not offload:\n        from ultralytics import YOLO\n        model = YOLO(WEIGHTS)\n')
+    replace("    print('[init] loading YOLOv8 tomato weights: %s' % WEIGHTS, flush=True)\n",
+            "    if not offload:\n        print('[init] loading YOLOv8 tomato weights: %s' % WEIGHTS, flush=True)\n")
+    replace("    print('[init] model loaded', flush=True)\n",
+            "    print('[init] RGB-D offload: Go2 detector disabled; PC performs inference' if offload else '[init] model loaded', flush=True)\n")
+    replace("    print('[ready] http://0.0.0.0:%d/all  (4画面合成) /map /3d /stream' % PORT, flush=True)\n",
+            "    if offload:\n        print('[ready] RGB-D export on loopback:8093; legacy map/3d/all disabled', flush=True)\n"
+            "    else:\n        print('[ready] http://0.0.0.0:%d/all  (4画面合成) /map /3d /stream' % PORT, flush=True)\n")
     replace('    threading.Thread(target=render_loop, daemon=True).start()\n',
             '    if not offload:\n        threading.Thread(target=render_loop, daemon=True).start()\n')
     # In offload mode old map/3d are unavailable; do not synthesize a live map.
