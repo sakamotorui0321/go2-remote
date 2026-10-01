@@ -4,7 +4,8 @@ import struct
 import threading
 import time
 
-TOPICS = {'external-lidar': '/unilidar/cloud', 'body-lidar': '/utlidar/cloud_deskewed'}
+TOPICS = {'external-lidar': '/unilidar/cloud', 'body-lidar': '/utlidar/cloud'}
+BODY_TOPICS = ('/utlidar/cloud', '/utlidar/cloud_deskewed')
 
 
 def xyz_points(message, limit=6000):
@@ -76,18 +77,22 @@ class SensorBridge:
             node = rclpy.create_node('go2_remote_readonly', context=context)
             executor = SingleThreadedExecutor(context=context)
             executor.add_node(node)
-            subscription = None
+            subscriptions = []
             active = None
-            def callback(message):
+            def callback(message, source, topic):
                 now = time.monotonic()
                 with self.lock:
-                    last = self.clouds.get(active)
+                    last = self.clouds.get(source)
+                # Prefer the raw body scan while it remains live.
+                if (source == 'body-lidar' and topic != BODY_TOPICS[0] and last
+                        and last.get('topic') == BODY_TOPICS[0] and now-last['received'] < 2):
+                    return
                 if last and now - last['received'] < 0.18:
                     return
                 try:
                     points = xyz_points(message)
                     with self.lock:
-                        self.clouds[active] = {'points': points, 'received': now,
+                        self.clouds[source] = {'points': points, 'received': now, 'topic': topic,
                             'received_unix': time.time(), 'frame': message.header.frame_id,
                             'input_points': message.width * message.height,
                             'sequence': (last['sequence'] + 1) if last else 1}
@@ -98,13 +103,16 @@ class SensorBridge:
                 with self.lock:
                     wanted = self.wanted if time.monotonic() - self.requested_at < 3 else None
                 if wanted != active:
-                    if subscription:
+                    for subscription in subscriptions:
                         node.destroy_subscription(subscription)
-                        subscription = None
+                    subscriptions = []
                     active = wanted
                     if active:
-                        subscription = node.create_subscription(PointCloud2, TOPICS[active],
-                                                                callback, qos_profile_sensor_data)
+                        topics = BODY_TOPICS if active == 'body-lidar' else (TOPICS[active],)
+                        for topic in topics:
+                            subscriptions.append(node.create_subscription(PointCloud2, topic,
+                                lambda message, source=active, topic=topic: callback(message, source, topic),
+                                qos_profile_sensor_data))
                 executor.spin_once(timeout_sec=0.1)
         except Exception as exc:
             with self.lock:

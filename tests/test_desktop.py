@@ -75,6 +75,13 @@ class DesktopTests(unittest.TestCase):
     def tearDown(self):
         self.context.__exit__(None, None, None)
 
+    def test_body_cloud_preserves_actual_topic_and_rejects_wrong_sensor(self):
+        self.cloud.update(source='body-lidar', topic='/utlidar/cloud_deskewed')
+        self.assertEqual(self.bridge.get_cloud('body-lidar', 100)['topic'], '/utlidar/cloud_deskewed')
+        self.cloud['topic'] = '/unilidar/cloud'
+        with self.assertRaises(UpstreamUnavailable):
+            self.bridge.get_cloud('body-lidar', 100)
+
     def test_only_explicit_loopback_origins(self):
         for url in ('https://127.0.0.1:8090', 'http://localhost:8090',
                     'http://100.1.2.3:8090', 'http://127.0.0.1:8090/api',

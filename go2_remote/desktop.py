@@ -13,7 +13,7 @@ import urllib.request
 from urllib.parse import urlencode, urlsplit
 
 from .frames import PATHS
-from .sensors import TOPICS
+from .sensors import TOPICS, BODY_TOPICS
 
 
 class UpstreamUnavailable(RuntimeError):
@@ -165,7 +165,11 @@ class DesktopBridge:
                 state = 'stale'
             step = max(1, math.ceil(len(points) / limit))
             result = {k: data[k] for k in ('frame', 'sequence', 'input_points', 'received_unix') if k in data}
-            result.update(source=source, topic=TOPICS[source], bridge_enabled=True,
+            topic = data.get('topic', TOPICS[source])
+            allowed_topics = BODY_TOPICS if source == 'body-lidar' else (TOPICS[source],)
+            if topic not in allowed_topics:
+                raise ValueError('Unexpected cloud topic')
+            result.update(source=source, topic=topic, bridge_enabled=True,
                           state=state, age_seconds=age,
                           points=points[::step] if state == 'fresh' else [],
                           error='upstream_sensor_unavailable' if data.get('error') else None)

@@ -4,7 +4,7 @@ const sources = {
   front: {name: '本体 / 正面カメラ', origin: 'front_origin', path: '/stream', note: '本体の前面カメラ配信（8080番）を使用します。'},
   rgb: {name: '外付け / RealSense RGB', origin: 'stream_origin', path: '/color', note: '既存の花検出枠付きカラー映像です。未加工RGBの配信は今後追加します。'},
   depth: {name: '外付け / RealSense Depth', origin: 'stream_origin', path: '/depth', note: '深度の疑似カラー映像です。数値の深度データではありません。'},
-  'body-lidar': {cloud: true, name: '本体 / LiDAR 点群', note: '本体候補 /utlidar/cloud_deskewed：現在は受信未確認です。点群が届くと表示します。'},
+  'body-lidar': {cloud: true, name: '本体 / LiDAR 点群', note: '本体LiDAR /utlidar/cloud（未更新時はcloud_deskewed）。実データを受信したときだけ表示します。ドラッグで回転、ホイールで拡大。'},
   'external-lidar': {cloud: true, name: '外付け / LiDAR 点群', note: 'L2 /unilidar/cloud：センサー座標系の点群です。機器の取付位置は未確認。ドラッグで回転、ホイールで拡大。'},
   all: {name: '補助表示 / 6画面', origin: 'stream_origin', path: '/all', note: '既存の合成映像です。LiDAR点群は含まれません。'},
   map: {name: '補助表示 / 俯瞰マップ', origin: 'stream_origin', path: '/map', note: 'RealSenseの深度と自己位置から作ったマップです。'},
