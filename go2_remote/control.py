@@ -8,7 +8,7 @@ import urllib.request
 from .desktop import validate_upstream, NoRedirect
 
 DIRECTIONS = {'forward': (.15, 0., 0.), 'back': (-.15, 0., 0.),
-              'left': (0., .10, 0.), 'right': (0., -.10, 0.),
+              'left': (0., .15, 0.), 'right': (0., -.15, 0.),
               'turn-left': (0., 0., .30), 'turn-right': (0., 0., -.30)}
 ZERO = (0., 0., 0.)
 
@@ -52,7 +52,10 @@ class MotionLease:
             action = data.get('action')
             if action == 'status':
                 return {'mode': self.mode, 'busy': bool(self.token), 'error': self.error,
-                        'ttl_ms': 400, 'publish_hz': 20}
+                        'ttl_ms': 400, 'publish_hz': 20,
+                        'speeds': {'forward_mps': DIRECTIONS['forward'][0],
+                                   'lateral_mps': DIRECTIONS['left'][1],
+                                   'yaw_radps': DIRECTIONS['turn-left'][2]}}
             if self.error:
                 raise ValueError('publisher_failed')
             if action == 'arm':
