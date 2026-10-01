@@ -60,6 +60,7 @@ def resize_jpeg(jpeg, quality):
 
 class DesktopBridge:
     def __init__(self, upstream, timeout=3.5):
+        self.processor = None
         self.upstream = validate_upstream(upstream)
         self.timeout = timeout
         self.client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
@@ -116,6 +117,11 @@ class DesktopBridge:
     def get_frame(self, source, quality):
         if source not in PATHS or quality not in ('low', 'balanced', 'original'):
             raise ValueError('Invalid frame parameters')
+        if self.processor:
+            if source in self.processor.SOURCES:
+                return self.processor.request_frame(source, quality)
+            if source == 'all':
+                raise UpstreamUnavailable('legacy_mosaic_disabled_in_processing_mode')
         self._acquire()
         try:
             body, _ = self._read('/api/frame?' + urlencode({'source': source, 'quality': 'original'}),
@@ -191,4 +197,5 @@ class DesktopBridge:
                     'input_bytes': self.input_bytes, 'output_bytes': self.output_bytes}
 
     def close(self):
-        pass
+        if self.processor:
+            self.processor.close()

@@ -1,0 +1,5 @@
+# Install a matching CPU or CUDA torch/torchvision pair separately first.
+numpy>=1.24,<2
+Pillow>=10
+opencv-python>=4.8,<4.11
+ultralytics==8.4.86

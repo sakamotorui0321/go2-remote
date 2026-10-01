@@ -112,6 +112,7 @@ def handler_for(config, sensors=None, desktop=None):
                                 'lidar': 'on-demand' if backend else 'disabled', 'odometry': 'unknown'},
                     'deployment': 'desktop' if desktop else 'go2' if sensors else 'legacy',
                     'upstream': upstream,
+                    'processor': desktop.processor.status() if desktop and desktop.processor else None,
                     'note': 'App health does not prove sensor freshness',
                 })
                 return
@@ -119,6 +120,7 @@ def handler_for(config, sensors=None, desktop=None):
                 result = {key: config[key] for key in ('stream_origin', 'front_origin')}
                 result['sensor_bridge'] = backend is not None
                 result['deployment'] = 'desktop' if desktop else 'go2' if sensors else 'legacy'
+                result['rgbd_processor'] = bool(desktop and desktop.processor)
                 self.send_json(200, result)
                 return
             files = {'/': ('index.html', 'text/html; charset=utf-8'),
@@ -151,6 +153,9 @@ def main():
     modes.add_argument('--sensors', action='store_true', help='Enable local MJPEG reads and read-only ROS point clouds')
     modes.add_argument('--desktop-upstream', help='Process data from a Go2 viewer through a loopback SSH forward')
     parser.add_argument('--port', type=int, help='Override the local loopback listening port')
+    parser.add_argument('--rgbd-upstream', help='Optional raw RGB-D exporter over a separate loopback SSH forward')
+    parser.add_argument('--flower-weights', help='Local YOLO tomato flower weights for RGB-D processing')
+    parser.add_argument('--detector-device', default='cpu', help='Explicit Ultralytics device (default: cpu)')
     args = parser.parse_args()
     config = load_config(args.config)
     if args.port is not None:
@@ -158,6 +163,8 @@ def main():
             parser.error('--port must be 1..65535')
         config['port'] = args.port
     desktop = None
+    if args.rgbd_upstream and (not args.desktop_upstream or not args.flower_weights):
+        parser.error('--rgbd-upstream requires --desktop-upstream and --flower-weights')
     if args.desktop_upstream:
         try:
             from PIL import Image  # Verify the optional desktop dependency before binding.
@@ -166,6 +173,14 @@ def main():
                 parser.error('Desktop upstream must use a different port')
         except (ImportError, ValueError) as exc:
             parser.error(str(exc))
+        if args.rgbd_upstream:
+            from .desktop import validate_upstream
+            from .processor import FlowerDetector, RgbdProcessor
+            validate_upstream(args.rgbd_upstream)
+            if urlsplit(args.rgbd_upstream).port == config['port']:
+                parser.error('RGB-D upstream must use a different port')
+            desktop.processor = RgbdProcessor(args.rgbd_upstream,
+                                               FlowerDetector(args.flower_weights, args.detector_device))
     # IPv4 loopback is the supported deployment path for this initial scaffold.
     if config['bind'] == '::1':
         import socket
@@ -184,6 +199,8 @@ def main():
         finally:
             if sensors:
                 sensors.close()
+            if desktop:
+                desktop.close()
 
 
 if __name__ == '__main__':

@@ -137,6 +137,14 @@ async function init() {
       $('deployment').textContent = 'デスクトップ配信';
       $('quality').title = 'PCからブラウザへの品質。Go2からPCへは元JPEGを受信します。';
     }
+    if (config.rgbd_processor) {
+      sources.rgb.note = 'PCで未描画RGBを受信し、花検出を重ねています。';
+      sources.depth.note = '数値深度からPCで作成した疑似カラー表示です。';
+      sources.map.note = 'PCで生成した点群の俯瞰表示です。自己位置の欠測・再接続時に地図をリセットします。';
+      sources['3d'].note = 'PCで数値深度から生成した3D表示です。自己位置はyawのみの近似です。';
+      $('extra-view').querySelector('option[value="all"]').disabled = true;
+      delete sources.all.path;
+    }
     selectSource('front');
   }
   catch (_) { event('設定を取得できません。ページを再読み込みしてください。'); }
