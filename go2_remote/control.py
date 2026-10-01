@@ -3,9 +3,11 @@ import json
 import secrets
 import threading
 import time
-import urllib.request
+import http.client
+import queue
+from urllib.parse import urlsplit
 
-from .desktop import validate_upstream, NoRedirect
+from .desktop import validate_upstream
 
 DIRECTIONS = {'forward': (.15, 0., 0.), 'back': (-.15, 0., 0.),
               'left': (0., .15, 0.), 'right': (0., -.15, 0.),
@@ -116,17 +118,52 @@ class ControlRelay:
     """Separate HTTP lane; no retries, command queue or image semaphore."""
     def __init__(self, upstream):
         self.upstream = validate_upstream(upstream)
-        self.client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        self.origin = urlsplit(self.upstream)
+        self.connections = queue.LifoQueue(maxsize=4)
+        self.slots = threading.BoundedSemaphore(4)
 
     def command(self, data):
-        request = urllib.request.Request(self.upstream + '/api/control',
-            data=json.dumps(data).encode(), headers={'Content-Type': 'application/json',
-            'X-Go2-Control': '1', 'Origin': self.upstream})
-        with self.client.open(request, timeout=.3) as response:
-            return json.loads(response.read(4096))
+        if not self.slots.acquire(blocking=False):
+            raise RuntimeError('control_busy')
+        connection = None
+        try:
+            try:
+                used, connection = self.connections.get_nowait()
+                if time.monotonic() - used > .2:
+                    connection.close()
+                    connection = None
+            except queue.Empty:
+                pass
+            if connection is None:
+                connection = http.client.HTTPConnection(self.origin.hostname, self.origin.port, timeout=.3)
+            # Reuse the SSH channel for frequent heartbeats. Never retry a
+            # failed command: it may already have executed on the robot.
+            connection.request('POST', '/api/control', body=json.dumps(data).encode(),
+                headers={'Content-Type': 'application/json', 'X-Go2-Control': '1', 'Origin': self.upstream})
+            response = connection.getresponse()
+            body = response.read(4097)
+            if response.status != 200 or len(body) > 4096:
+                raise RuntimeError('control_response_rejected')
+            result = json.loads(body)
+            if not isinstance(result, dict):
+                raise RuntimeError('invalid_control_response')
+            self.connections.put_nowait((time.monotonic(), connection))
+            connection = None
+            return result
+        except (http.client.HTTPException, ValueError) as exc:
+            raise RuntimeError('control_unavailable') from exc
+        finally:
+            if connection:
+                connection.close()
+            self.slots.release()
 
     def close(self):
-        pass
+        while True:
+            try:
+                _, connection = self.connections.get_nowait()
+                connection.close()
+            except queue.Empty:
+                return
 
 
 class RosVelocity:

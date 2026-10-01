@@ -10,6 +10,7 @@ import math
 import threading
 import time
 import urllib.request
+from concurrent.futures import Future, TimeoutError as FutureTimeout
 from urllib.parse import urlencode, urlsplit
 
 from .frames import PATHS
@@ -70,8 +71,10 @@ class DesktopBridge:
         self.last_failure = None
         self.input_bytes = 0
         self.output_bytes = 0
+        self.pending_lock = threading.Lock()
+        self.pending_frames = {}
 
-    def _read(self, path, max_bytes, kind):
+    def _read(self, path, max_bytes, kind, metadata=None):
         start = time.monotonic()
         try:
             with self.client.open(self.upstream + path, timeout=min(1.0, self.timeout)) as response:
@@ -95,6 +98,16 @@ class DesktopBridge:
                     raise TimeoutError('Upstream deadline')
                 if length is not None and size != int(length):
                     raise ValueError('Incomplete response')
+                if metadata is not None:
+                    age = response.headers.get('X-Go2-Frame-Age-Ms')
+                    if age is not None:
+                        age = float(age) + (time.monotonic() - start) * 1000
+                        if not math.isfinite(age) or not 0 <= age < 1500:
+                            raise ValueError('Expired frame')
+                        metadata['X-Go2-Frame-Age-Ms'] = '%.1f' % age
+                    original_size = response.headers.get('X-Go2-Source-Bytes')
+                    if original_size is not None and 0 < int(original_size) <= max_bytes:
+                        metadata['X-Go2-Source-Bytes'] = str(int(original_size))
             with self.lock:
                 self.input_bytes += size
             return b''.join(chunks), time.monotonic() - start
@@ -114,7 +127,35 @@ class DesktopBridge:
         if not self.slots.acquire(blocking=False):
             raise UpstreamUnavailable('desktop_reader_busy')
 
-    def get_frame(self, source, quality):
+    def get_frame(self, source, quality, metadata=None):
+        # Simultaneous viewers share one in-flight request. No completed-frame
+        # cache: a failed/disconnected upstream must not replay an older frame.
+        key = (source, quality)
+        with self.pending_lock:
+            future = self.pending_frames.get(key)
+            owner = future is None
+            if owner:
+                future = Future()
+                self.pending_frames[key] = future
+        if owner:
+            try:
+                headers = {}
+                body = self._get_frame(source, quality, headers)
+                future.set_result((body, headers))
+            except Exception as exc:
+                future.set_exception(exc)
+            finally:
+                with self.pending_lock:
+                    del self.pending_frames[key]
+        try:
+            body, headers = future.result(timeout=self.timeout)
+        except FutureTimeout as exc:
+            raise UpstreamUnavailable('shared_frame_deadline') from exc
+        if metadata is not None:
+            metadata.update(headers)
+        return body
+
+    def _get_frame(self, source, quality, metadata=None):
         if source not in PATHS or quality not in ('low', 'balanced', 'original'):
             raise ValueError('Invalid frame parameters')
         if self.processor:
@@ -124,9 +165,21 @@ class DesktopBridge:
                 raise UpstreamUnavailable('legacy_mosaic_disabled_in_processing_mode')
         self._acquire()
         try:
-            body, _ = self._read('/api/frame?' + urlencode({'source': source, 'quality': 'original'}),
-                                 8 * 1024 * 1024, 'image/jpeg')
-            output = resize_jpeg(body, quality)
+            body, _ = self._read('/api/frame?' + urlencode({'source': source, 'quality': quality}),
+                                 8 * 1024 * 1024, 'image/jpeg', metadata)
+            # Compress before crossing the robot's Wi-Fi. Validate without
+            # decoding/re-encoding an already compressed image on the PC.
+            from PIL import Image
+            try:
+                with Image.open(io.BytesIO(body)) as frame:
+                    if frame.format != 'JPEG' or frame.width * frame.height > 16000000:
+                        raise ValueError('Invalid or oversized JPEG')
+                    frame.verify()
+                if not body.endswith(b'\xff\xd9'):
+                    raise ValueError('Incomplete JPEG')
+            except (OSError, ValueError, Image.DecompressionBombError) as exc:
+                raise UpstreamUnavailable('invalid_upstream_jpeg') from exc
+            output = body
             self._success(len(output))
             return output
         except UpstreamUnavailable:
@@ -140,7 +193,7 @@ class DesktopBridge:
             raise ValueError('Invalid cloud parameters')
         self._acquire()
         try:
-            body, elapsed = self._read('/api/cloud?' + urlencode({'source': source, 'limit': 6000}),
+            body, elapsed = self._read('/api/cloud?' + urlencode({'source': source, 'limit': limit}),
                                       2 * 1024 * 1024, 'application/json')
             data = json.loads(body)
             if not isinstance(data, dict) or data.get('source') != source:

@@ -4,6 +4,7 @@ import unittest
 import urllib.request
 import urllib.error
 from http.server import ThreadingHTTPServer
+from unittest.mock import patch
 
 from go2_remote.control import MotionLease, ControlRelay, ZERO
 from go2_remote.server import handler_for, load_config
@@ -76,6 +77,17 @@ class LeaseTests(unittest.TestCase):
 
 
 class ControlHttpTests(unittest.TestCase):
+    def test_failed_transport_never_replays_a_command(self):
+        relay = ControlRelay('http://127.0.0.1:19091')
+        with patch('go2_remote.control.http.client.HTTPConnection') as factory:
+            connection = factory.return_value
+            connection.request.side_effect = TimeoutError('lost response')
+            with self.assertRaises(OSError):
+                relay.command({'action': 'status'})
+            self.assertEqual(connection.request.call_count, 1)
+            connection.close.assert_called_once()
+            self.assertTrue(relay.connections.empty())
+
     def setUp(self):
         self.lease = MotionLease(lambda v: None, start=False)
         self.server = ThreadingHTTPServer(('127.0.0.1', 0),
@@ -104,6 +116,8 @@ class ControlHttpTests(unittest.TestCase):
         reply = relay.command(dict(action='hold',direction='turn-left',**reply))
         relay.command({'action':'stop','token':reply['token']})
         self.assertFalse(relay.command({'action':'status'})['busy'])
+        self.assertEqual(relay.connections.qsize(), 1)
+        relay.close()
         replacement = MotionLease(lambda v: None, start=False)
         with self.assertRaises(ValueError): replacement.command(dict(action='hold',direction='forward',**reply))
 

@@ -1,0 +1,16 @@
+const vm = require('node:vm');
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const context = {window:{}};
+vm.runInNewContext(fs.readFileSync('go2_remote/web/receiver.js','utf8'), context);
+const p = new context.window.VideoPacing('auto');
+assert.equal(p.fps,6);
+p.record(220); p.record(210);
+assert.equal(p.quality,'low'); assert.equal(p.fps,3);
+for(let i=0;i<11;i++) p.record(80);
+assert.equal(p.fps,3,'avoid oscillating immediately back to high bandwidth');
+p.record(80); assert.equal(p.fps,6);
+p.record(20,true); assert.equal(p.fps,3,'a failed fetch backs off immediately');
+const fixed = new context.window.VideoPacing('original');
+fixed.record(1000,true); assert.equal(fixed.quality,'original');
+console.log('Adaptive video slowdown, recovery and manual override passed');

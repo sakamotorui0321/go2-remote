@@ -135,7 +135,7 @@ async function init() {
     $('quality').disabled = !config.sensor_bridge;
     if (config.deployment === 'desktop') {
       $('deployment').textContent = 'デスクトップ配信';
-      $('quality').title = 'PCからブラウザへの品質。Go2からPCへは元JPEGを受信します。';
+      $('quality').title = 'Go2側で圧縮して転送します。自動は省通信画質で、通信の応答に合わせてFPSを調整します。';
     }
     if (config.rgbd_processor) {
       sources.rgb.note = 'PCで未描画RGBを受信し、花検出を重ねています。';

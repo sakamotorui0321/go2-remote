@@ -1,9 +1,11 @@
 import io
 import json
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
+from urllib.parse import parse_qs, urlsplit
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
@@ -13,7 +15,7 @@ try:
 except ImportError:
     Image = None
 
-from go2_remote.desktop import DesktopBridge, UpstreamUnavailable, validate_upstream
+from go2_remote.desktop import DesktopBridge, UpstreamUnavailable, validate_upstream, resize_jpeg
 from go2_remote.server import handler_for, load_config
 
 
@@ -64,7 +66,10 @@ class DesktopTests(unittest.TestCase):
                     self.end_headers()
                     return
                 if self.path.startswith('/api/frame'):
+                    quality = parse_qs(urlsplit(self.path).query).get('quality', ['original'])[0]
                     kind, body = 'image/jpeg', owner.jpeg
+                    if quality != 'original' and body.startswith(b'\xff\xd8'):
+                        body = resize_jpeg(body, quality)
                 elif self.path.startswith('/api/cloud'):
                     kind, body = 'application/json', json.dumps(owner.cloud).encode()
                 else:
@@ -100,13 +105,14 @@ class DesktopTests(unittest.TestCase):
                 validate_upstream(url)
         self.assertEqual(validate_upstream('http://[::1]:18090/'), 'http://[::1]:18090')
 
-    def test_desktop_resizes_original_jpeg_and_original_preserves_bytes(self):
+    def test_quality_is_applied_before_network_and_original_preserves_bytes(self):
         for quality, size in (('low', (480, 270)), ('balanced', (800, 450))):
             body = self.bridge.get_frame('front', quality)
             with Image.open(io.BytesIO(body)) as frame:
                 self.assertEqual(frame.size, size)
         self.assertEqual(self.bridge.get_frame('front', 'original'), self.jpeg)
-        self.assertTrue(all('quality=original' in path for path in self.paths))
+        self.assertEqual([parse_qs(urlsplit(p).query)['quality'][0] for p in self.paths],
+                         ['low', 'balanced', 'original'])
 
     def test_failed_source_never_returns_previous_frame_and_recovers(self):
         self.bridge.get_frame('rgb', 'low')
@@ -118,13 +124,30 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(self.bridge.status()['reachable'])
         self.assertTrue(self.bridge.get_frame('rgb', 'low'))
 
-    def test_point_limit_runs_on_desktop_and_preserves_source_frame(self):
+    def test_point_limit_is_requested_before_network_and_preserves_source_frame(self):
         result = self.bridge.get_cloud('external-lidar', 1000)
         self.assertEqual(len(result['points']), 1000)
         self.assertEqual(result['frame'], 'unilidar_lidar')
         self.assertEqual(result['state'], 'fresh')
         self.assertGreaterEqual(result['age_seconds'], 0.05)
-        self.assertIn('limit=6000', self.paths[-1])
+        self.assertIn('limit=1000', self.paths[-1])
+
+    def test_concurrent_viewers_share_inflight_read_but_not_completed_frame(self):
+        entered, release = threading.Event(), threading.Event()
+        results = []
+        def fetch(*args):
+            entered.set()
+            release.wait(1)
+            return b'frame'
+        with patch.object(self.bridge, '_get_frame', side_effect=fetch) as upstream:
+            first = threading.Thread(target=lambda: results.append(self.bridge.get_frame('front', 'low')))
+            second = threading.Thread(target=lambda: results.append(self.bridge.get_frame('front', 'low')))
+            first.start(); self.assertTrue(entered.wait(1)); second.start()
+            time.sleep(.03); release.set(); first.join(); second.join()
+            self.assertEqual(results, [b'frame', b'frame'])
+            self.assertEqual(upstream.call_count, 1)
+            self.bridge.get_frame('front', 'low')
+            self.assertEqual(upstream.call_count, 2)
 
     def test_network_time_can_expire_a_cloud(self):
         with patch.object(self.bridge, '_read', return_value=(json.dumps(self.cloud).encode(), 2.1)):

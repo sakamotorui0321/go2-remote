@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from .sensors import SensorBridge, TOPICS
-from .frames import snapshot, PATHS
+from .frames import snapshot, PATHS, LatestFrames
 from .desktop import DesktopBridge, UpstreamUnavailable
 
 WEB = Path(__file__).with_name('web')
@@ -37,19 +37,32 @@ def load_config(path=None):
     return config
 
 
-def handler_for(config, sensors=None, desktop=None, control=None):
+def handler_for(config, sensors=None, desktop=None, control=None, frames=None):
     if sensors is not None and desktop is not None:
         raise ValueError('Choose either local sensors or desktop upstream')
     backend = desktop if desktop is not None else sensors
     frame_slots = threading.BoundedSemaphore(2)
     class Handler(BaseHTTPRequestHandler):
-        def send_bytes(self, status, body, kind):
+        protocol_version = 'HTTP/1.1'
+        disable_nagle_algorithm = True
+
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(2)
+
+        def send_bytes(self, status, body, kind, metadata=None):
             self.send_response(status)
             self.send_header('Content-Type', kind)
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('X-Frame-Options', 'DENY')
+            if status >= 400:
+                # A rejected POST may still have an unread body.
+                self.close_connection = True
+                self.send_header('Connection', 'close')
+            for name, value in (metadata or {}).items():
+                self.send_header(name, value)
             self.end_headers()
             try:
                 self.wfile.write(body)
@@ -92,8 +105,14 @@ def handler_for(config, sensors=None, desktop=None, control=None):
                     self.send_json(503, {'error': 'frame_reader_busy'})
                     return
                 try:
-                    body = desktop.get_frame(source, quality) if desktop else snapshot(source, quality)
-                    self.send_bytes(200, body, 'image/jpeg')
+                    metadata = {}
+                    if desktop:
+                        body = desktop.get_frame(source, quality, metadata)
+                    elif frames:
+                        body = frames.get(source, quality, metadata)
+                    else:
+                        body = snapshot(source, quality)
+                    self.send_bytes(200, body, 'image/jpeg', metadata)
                 except (OSError, ValueError, RuntimeError):
                     self.send_json(502, {'error': 'upstream_frame_unavailable'})
                 finally:
@@ -185,6 +204,7 @@ def main():
     modes.add_argument('--sensors', action='store_true', help='Enable local MJPEG reads and read-only ROS point clouds')
     modes.add_argument('--desktop-upstream', help='Process data from a Go2 viewer through a loopback SSH forward')
     parser.add_argument('--port', type=int, help='Override the local loopback listening port')
+    parser.add_argument('--control-upstream', help='Separate loopback SSH transport for control')
     parser.add_argument('--rgbd-upstream', help='Optional raw RGB-D exporter over a separate loopback SSH forward')
     parser.add_argument('--flower-weights', help='Local YOLO tomato flower weights for RGB-D processing')
     parser.add_argument('--detector-device', default='cpu', help='Explicit Ultralytics device (default: cpu)')
@@ -195,6 +215,16 @@ def main():
             parser.error('--port must be 1..65535')
         config['port'] = args.port
     desktop = None
+    if args.control_upstream:
+        from .desktop import validate_upstream
+        if not args.desktop_upstream or not args.control:
+            parser.error('--control-upstream requires --desktop-upstream and --control')
+        try:
+            validate_upstream(args.control_upstream)
+            if urlsplit(args.control_upstream).port == config['port']:
+                raise ValueError('Control upstream must use a different port')
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.rgbd_upstream and (not args.desktop_upstream or not args.flower_weights):
         parser.error('--rgbd-upstream requires --desktop-upstream and --flower-weights')
     if args.desktop_upstream:
@@ -221,22 +251,25 @@ def main():
     else:
         Server = ThreadingHTTPServer
     sensors = SensorBridge(enabled=True) if args.sensors else None
+    frames = LatestFrames() if args.sensors else None
     control = output = None
     if args.control:
         from .control import MotionLease, ControlRelay, RosVelocity
         if desktop:
-            control = ControlRelay(args.desktop_upstream)
+            control = ControlRelay(args.control_upstream or args.desktop_upstream)
         else:
             output = RosVelocity() if args.control == 'live' else None
             control = MotionLease(output or (lambda velocity: None), mode=args.control)
-    with Server((config['bind'], config['port']), handler_for(config, sensors, desktop, control)) as server:
+    with Server((config['bind'], config['port']), handler_for(config, sensors, desktop, control, frames)) as server:
         print('Go2 viewer: http://%s:%s (%s)' %
-              (config['bind'], config['port'], args.control or 'read-only'), flush=True)
+              (config['bind'], config['port'], 'control relay' if desktop and control else args.control or 'read-only'), flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
         finally:
+            if frames:
+                frames.close()
             if control:
                 control.close()
             if output:
