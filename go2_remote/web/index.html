@@ -1,17 +1,15 @@
 <!doctype html>
-<html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Go2 Remote</title><link rel="stylesheet" href="/style.css"></head>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Go2 Remote</title><link rel="stylesheet" href="/style.css"></head>
 <body><main>
-<header><div><p class="eyebrow">GO2 / RESEARCH VIEWER</p><h1>Go2 Remote</h1></div><span class="badge">閲覧専用・ひな形</span></header>
-<p id="app-status" role="status">アプリに接続中…</p>
-<section><div class="toolbar"><h2>カメラと深度マップ</h2>
-<label>表示 <select id="view"><option value="/all">6画面</option><option value="/color">RealSense 花検出</option><option value="/depth">深度</option><option value="/map">俯瞰マップ</option><option value="/3d">3D表示</option></select></label>
-<button id="connect" disabled>映像に接続</button><button id="disconnect" disabled>映像を切断</button></div>
-<p id="stream-status" role="status">未接続。既存の8086番配信を利用します。</p>
-<div class="frame"><img id="stream" alt="Go2の映像。接続ボタンで表示します" hidden></div>
-<p class="muted">映像・自己位置の鮮度は未検証です。画像が表示されても、センサー更新の継続を保証しません。3DはRealSense由来で、LiDAR表示は未実装です。</p></section>
-<div class="grid"><section><h2>LiDAR</h2><p>次の実装対象</p><p class="muted">/unilidar/cloud の間引きと、受信時刻付きの点群表示を追加予定。</p></section>
-<section><h2>移動・旋回</h2><p>未実装</p><p class="muted">このプログラムは移動指令を送信しません。操作権限、速度制限、通信断停止を検証してから追加します。</p></section></div>
-<footer>Go2内の既存プログラムは別サービスとして利用します。</footer>
-</main><script src="/app.js"></script></body></html>
+<header><div class="brand"><span class="logo">G2</span><h1>Go2 Remote</h1><span class="badge">閲覧モード</span></div><div class="telemetry"><span id="app-status" role="status">● 接続確認中</span><span>電池 <b>未取得</b></span><span title="映像遅延ではなくAPIの往復時間">API応答 <b id="latency">—</b></span><span>通信量 <b>未計測</b></span></div></header>
+<section class="viewer" id="viewer" aria-label="センサー表示">
+<div class="view-heading"><span id="source-title">本体 / 正面カメラ</span><span class="sub-badge" id="feed-state">未接続</span></div>
+<div class="canvas"><img id="stream" alt="選択したセンサーの映像" hidden><div id="placeholder"><div class="reticle">＋</div><h2 id="empty-title">正面カメラ</h2><p id="empty-description">「映像に接続」で配信を表示します。</p></div></div>
+<aside class="source-panel"><button id="panel-toggle" aria-expanded="true" aria-controls="source-options">表示ソース <span>⌃</span></button><div id="source-options"><div class="source-columns"><div><h2>本体</h2><button class="source selected" data-source="front" aria-pressed="true">正面カメラ</button><button class="source" data-source="body-lidar" aria-pressed="false">LiDAR 点群 <small>未接続</small></button></div><div><h2>外付け</h2><button class="source" data-source="rgb" aria-pressed="false">RealSense RGB</button><button class="source" data-source="depth" aria-pressed="false">RealSense Depth</button><button class="source" data-source="external-lidar" aria-pressed="false">LiDAR 点群 <small>未接続</small></button></div></div><p class="hint">選択した映像だけを受信</p><div class="extra"><label>補助表示 <select id="extra-view"><option value="">選択…</option><option value="all">6画面</option><option value="map">俯瞰マップ</option><option value="3d">RealSense 3D</option></select></label><span class="hint">画質：配信元設定</span></div></div></aside>
+<div class="viewer-footer"><span id="stream-status" role="status">センサー鮮度：未検証</span><button id="fullscreen" aria-label="表示領域を全画面にする">⛶</button></div></section>
+<div class="stream-bar"><p id="source-note">本体の前面カメラ配信（8080番）を使用します。</p><div><button id="connect" class="primary" disabled>映像に接続</button><button id="disconnect" disabled>映像を切断</button></div></div>
+<section class="control-dock" aria-label="操作パネル"><div class="operation"><div class="tabs" role="tablist" aria-label="入力方式"><button role="tab" aria-selected="true" aria-controls="buttons-panel" id="buttons-tab">ボタン操作</button><button role="tab" aria-selected="false" aria-controls="terminal-panel" id="terminal-tab" tabindex="-1">コマンド入力</button></div>
+<div id="buttons-panel" role="tabpanel" aria-labelledby="buttons-tab"><div class="movement"><button disabled class="turn">↶<small>左旋回</small></button><div class="dpad"><button disabled class="forward">↑ 前進</button><button disabled class="left">← 左移動</button><button disabled class="center">■ 停止</button><button disabled class="right">右移動 →</button><button disabled class="back">↓ 後退</button></div><button disabled class="turn">↷<small>右旋回</small></button></div></div>
+<div id="terminal-panel" role="tabpanel" aria-labelledby="terminal-tab" hidden><div id="terminal-log" role="log" aria-live="polite">閲覧専用コンソール。help で使い方を表示します。</div><form id="command-form"><label for="command">&gt;</label><input id="command" autocomplete="off" spellcheck="false" placeholder="help / status / view rgb"><button type="submit">実行</button></form></div></div>
+<div class="lock-panel"><h2>操作ロック <span class="badge">ロック中</span></h2><p>移動指令は送信しません</p><label>速度 <select disabled aria-label="移動速度（未実装）"><option>未設定</option></select></label><p class="hint">操作機能は未実装です。<br>映像の鮮度・通信断停止を検証してから有効化します。</p></div><div class="stop-panel"><button class="stop" disabled>■ 停止</button><p>実機停止機能は未接続</p></div></section>
+<footer><span id="event-status" role="status">操作待機中 / 閲覧専用</span><span>LiDARの本体・外付け対応は確認予定</span></footer></main><script src="/app.js"></script></body></html>

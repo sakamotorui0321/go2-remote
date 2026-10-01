@@ -11,7 +11,8 @@ from urllib.parse import urlsplit
 
 WEB = Path(__file__).with_name('web')
 DEFAULT = {'bind': '127.0.0.1', 'port': 8090,
-           'stream_origin': 'http://127.0.0.1:8086'}
+           'stream_origin': 'http://127.0.0.1:8086',
+           'front_origin': 'http://127.0.0.1:8080'}
 
 
 def load_config(path=None):
@@ -25,12 +26,13 @@ def load_config(path=None):
         raise ValueError('This scaffold only binds to loopback; use an SSH tunnel')
     if type(config['port']) is not int or not 1 <= config['port'] <= 65535:
         raise ValueError('port must be an integer from 1 to 65535')
-    origin = urlsplit(config['stream_origin'])
-    if (origin.scheme not in ('http', 'https') or not origin.hostname
-            or origin.username or origin.password or origin.query
-            or origin.fragment or origin.path not in ('', '/')):
-        raise ValueError('stream_origin must be an HTTP(S) origin without credentials')
-    config['stream_origin'] = config['stream_origin'].rstrip('/')
+    for key in ('stream_origin', 'front_origin'):
+        origin = urlsplit(config[key])
+        if (origin.scheme not in ('http', 'https') or not origin.hostname
+                or origin.username or origin.password or origin.query
+                or origin.fragment or origin.path not in ('', '/')):
+            raise ValueError(key + ' must be an HTTP(S) origin without credentials')
+        config[key] = config[key].rstrip('/')
     return config
 
 
@@ -61,7 +63,8 @@ def handler_for(config):
                 })
                 return
             if path == '/api/config':
-                self.send_json(200, {'stream_origin': config['stream_origin']})
+                self.send_json(200, {key: config[key] for key in
+                                     ('stream_origin', 'front_origin')})
                 return
             files = {'/': ('index.html', 'text/html; charset=utf-8'),
                      '/app.js': ('app.js', 'text/javascript; charset=utf-8'),

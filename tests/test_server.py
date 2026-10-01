@@ -36,6 +36,12 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(result.exception.code, 403)
         self.assertEqual(json.load(result.exception)['error'], 'control_disabled')
 
+    def test_front_and_realsense_have_separate_origins(self):
+        with self.client.open(self.base + '/api/config') as response:
+            data = json.load(response)
+        self.assertEqual(data['front_origin'], 'http://127.0.0.1:8080')
+        self.assertEqual(data['stream_origin'], 'http://127.0.0.1:8086')
+
     def test_static_files_and_no_path_traversal(self):
         for path in ('/', '/app.js', '/style.css'):
             with self.client.open(self.base + path) as response:
@@ -45,7 +51,9 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(result.exception.code, 404)
 
     def test_config_rejects_public_bind_and_embedded_password(self):
-        for data in ({'bind': '0.0.0.0'}, {'stream_origin': 'http://user:secret@localhost'}):
+        for data in ({'bind': '0.0.0.0'}, {'stream_origin': 'http://user:secret@localhost'},
+                     {'front_origin': 'javascript:alert(1)'},
+                     {'front_origin': 'http://user:secret@localhost'}):
             with tempfile.TemporaryDirectory() as folder:
                 path = Path(folder) / 'config.json'
                 path.write_text(json.dumps(data))
