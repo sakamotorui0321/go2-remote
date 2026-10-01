@@ -1,8 +1,4 @@
-"""Standard-library viewer shell for the existing Go2 MJPEG service.
-
-No ROS dependency, robot command publisher, service restart, or camera access.
-The browser connects to the configured stream origin directly.
-"""
+"""Read-only viewer with legacy, Go2 sensor, and desktop processing modes."""
 import argparse
 import json
 import threading
@@ -11,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from .sensors import SensorBridge, TOPICS
 from .frames import snapshot, PATHS
+from .desktop import DesktopBridge, UpstreamUnavailable
 
 WEB = Path(__file__).with_name('web')
 DEFAULT = {'bind': '127.0.0.1', 'port': 8090,
@@ -39,7 +36,10 @@ def load_config(path=None):
     return config
 
 
-def handler_for(config, sensors=None):
+def handler_for(config, sensors=None, desktop=None):
+    if sensors is not None and desktop is not None:
+        raise ValueError('Choose either local sensors or desktop upstream')
+    backend = desktop if desktop is not None else sensors
     frame_slots = threading.BoundedSemaphore(2)
     class Handler(BaseHTTPRequestHandler):
         def send_bytes(self, status, body, kind):
@@ -70,10 +70,13 @@ def handler_for(config, sensors=None):
                 except ValueError:
                     self.send_json(400, {'error': 'invalid_cloud_parameters'})
                     return
-                if sensors is None:
+                if backend is None:
                     self.send_json(503, {'error': 'sensor_bridge_disabled'})
                 else:
-                    self.send_json(200, sensors.get_cloud(source, limit))
+                    try:
+                        self.send_json(200, backend.get_cloud(source, limit))
+                    except UpstreamUnavailable:
+                        self.send_json(502, {'error': 'upstream_cloud_unavailable'})
                 return
             if path == '/api/frame':
                 source = query.get('source', ['front'])[0]
@@ -81,31 +84,41 @@ def handler_for(config, sensors=None):
                 if source not in PATHS or quality not in ('low', 'balanced', 'original'):
                     self.send_json(400, {'error': 'invalid_frame_parameters'})
                     return
-                if sensors is None:
+                if backend is None:
                     self.send_json(503, {'error': 'sensor_bridge_disabled'})
                     return
                 if not frame_slots.acquire(blocking=False):
                     self.send_json(503, {'error': 'frame_reader_busy'})
                     return
                 try:
-                    self.send_bytes(200, snapshot(source, quality), 'image/jpeg')
+                    body = desktop.get_frame(source, quality) if desktop else snapshot(source, quality)
+                    self.send_bytes(200, body, 'image/jpeg')
                 except (OSError, ValueError, RuntimeError):
                     self.send_json(502, {'error': 'upstream_frame_unavailable'})
                 finally:
                     frame_slots.release()
                 return
             if path == '/api/status':
+                upstream = None
+                if desktop:
+                    try:
+                        upstream = desktop.status()
+                    except UpstreamUnavailable:
+                        upstream = {'reachable': None, 'state': 'busy'}
                 self.send_json(200, {
                     'app': 'go2-remote', 'mode': 'read-only',
                     'control_enabled': False,
                     'sensors': {'front': 'unknown', 'realsense': 'unknown',
-                                'lidar': 'on-demand' if sensors else 'disabled', 'odometry': 'unknown'},
+                                'lidar': 'on-demand' if backend else 'disabled', 'odometry': 'unknown'},
+                    'deployment': 'desktop' if desktop else 'go2' if sensors else 'legacy',
+                    'upstream': upstream,
                     'note': 'App health does not prove sensor freshness',
                 })
                 return
             if path == '/api/config':
                 result = {key: config[key] for key in ('stream_origin', 'front_origin')}
-                result['sensor_bridge'] = sensors is not None
+                result['sensor_bridge'] = backend is not None
+                result['deployment'] = 'desktop' if desktop else 'go2' if sensors else 'legacy'
                 self.send_json(200, result)
                 return
             files = {'/': ('index.html', 'text/html; charset=utf-8'),
@@ -134,9 +147,25 @@ def handler_for(config, sensors=None):
 def main():
     parser = argparse.ArgumentParser(description='Go2 read-only viewer scaffold')
     parser.add_argument('--config', help='Path to a local JSON configuration')
-    parser.add_argument('--sensors', action='store_true', help='Enable local MJPEG reads and read-only ROS point clouds')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--sensors', action='store_true', help='Enable local MJPEG reads and read-only ROS point clouds')
+    modes.add_argument('--desktop-upstream', help='Process data from a Go2 viewer through a loopback SSH forward')
+    parser.add_argument('--port', type=int, help='Override the local loopback listening port')
     args = parser.parse_args()
     config = load_config(args.config)
+    if args.port is not None:
+        if not 1 <= args.port <= 65535:
+            parser.error('--port must be 1..65535')
+        config['port'] = args.port
+    desktop = None
+    if args.desktop_upstream:
+        try:
+            from PIL import Image  # Verify the optional desktop dependency before binding.
+            desktop = DesktopBridge(args.desktop_upstream)
+            if urlsplit(desktop.upstream).port == config['port']:
+                parser.error('Desktop upstream must use a different port')
+        except (ImportError, ValueError) as exc:
+            parser.error(str(exc))
     # IPv4 loopback is the supported deployment path for this initial scaffold.
     if config['bind'] == '::1':
         import socket
@@ -145,7 +174,7 @@ def main():
     else:
         Server = ThreadingHTTPServer
     sensors = SensorBridge(enabled=True) if args.sensors else None
-    with Server((config['bind'], config['port']), handler_for(config, sensors)) as server:
+    with Server((config['bind'], config['port']), handler_for(config, sensors, desktop)) as server:
         print('Go2 viewer: http://%s:%s (read-only)' %
               (config['bind'], config['port']), flush=True)
         try:

@@ -1,0 +1,2 @@
+# Only required for --desktop-upstream; the Go2 and legacy modes are unchanged.
+Pillow>=10

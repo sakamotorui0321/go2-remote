@@ -115,17 +115,30 @@ $('command-form').addEventListener('submit', (e) => {
   else log('未対応のコマンドです。実機への指令は送信していません。help を参照してください。');
 });
 async function health() {
-  const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 3000); const begin = performance.now();
+  const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 5000); const begin = performance.now();
   try {
     const response = await fetch('/api/status', {signal: controller.signal}); if (!response.ok) throw new Error();
     const result = await response.json(); if (result.control_enabled !== false) throw new Error();
     $('app-status').textContent = '● アプリ接続中'; $('app-status').className = 'online';
+    if (result.deployment === 'desktop') {
+      const connected = result.upstream && result.upstream.reachable;
+      $('app-status').textContent = connected === true ? '● PC・Go2接続中' : connected === false ? '● PC接続中 / Go2応答なし' : '● PC接続中 / Go2確認待ち';
+      $('app-status').className = connected === true ? 'online' : 'offline';
+    }
     $('latency').textContent = Math.round(performance.now() - begin) + ' ms';
   } catch (_) { $('app-status').textContent = '● アプリ応答なし'; $('app-status').className = 'offline'; $('latency').textContent = '—'; }
   finally { clearTimeout(timer); }
 }
 async function init() {
-  try { const response = await fetch('/api/config'); if (!response.ok) throw new Error(); config = await response.json(); $('quality').disabled = !config.sensor_bridge; selectSource('front'); }
+  try {
+    const response = await fetch('/api/config'); if (!response.ok) throw new Error(); config = await response.json();
+    $('quality').disabled = !config.sensor_bridge;
+    if (config.deployment === 'desktop') {
+      $('deployment').textContent = 'デスクトップ配信';
+      $('quality').title = 'PCからブラウザへの品質。Go2からPCへは元JPEGを受信します。';
+    }
+    selectSource('front');
+  }
   catch (_) { event('設定を取得できません。ページを再読み込みしてください。'); }
   await health();
 }
