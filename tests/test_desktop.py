@@ -32,6 +32,15 @@ def serve(handler):
 
 @unittest.skipIf(Image is None, 'Desktop tests require requirements-desktop.txt')
 class DesktopTests(unittest.TestCase):
+    def test_health_accepts_enabled_control_without_calling_it(self):
+        bridge = DesktopBridge('http://127.0.0.1:19090')
+        for enabled in (False, True):
+            payload = json.dumps(dict(app='go2-remote', control_enabled=enabled)).encode()
+            with patch.object(bridge, '_read', return_value=(payload, 0)):
+                self.assertTrue(bridge.status()['reachable'])
+        with patch.object(bridge, '_read', return_value=(b'{"app":"go2-remote","control_enabled":"true"}', 0)):
+            self.assertFalse(bridge.status()['reachable'])
+
     def setUp(self):
         image = io.BytesIO()
         Image.new('RGB', (1280, 720), (30, 80, 120)).save(image, 'JPEG')

@@ -39,13 +39,13 @@ function fixture() {
   assert.equal(f.requests.at(-1).action,'stop');
   await f.reply({token:'b',nonce:'3',mode:'dry-run'});
   await f.reply({stopped:true}); await held;
-  assert.equal(f.forward.disabled,true);
+  assert.equal(f.forward.disabled,false);
   assert.equal([...f.timers.values()].filter(t=>t.ms===50).length,0,'late reply must not restart heartbeat');
 
   f = fixture(); await f.unlock(); held = f.forward.fire('pointerdown');
   await f.reply({token:'c',nonce:'4',mode:'dry-run'});
   f.pending.shift().reject(new Error('network lost')); await new Promise(setImmediate);
-  assert.equal(f.forward.disabled,true); assert.equal(f.requests.at(-1).action,'stop');
+  assert.equal(f.forward.disabled,false); assert.equal(f.requests.at(-1).action,'stop');
   await f.reply({stopped:true}); await held;
   console.log('3 UI race/disconnect tests passed');
 })().catch(error => { console.error(error); process.exitCode=1; });

@@ -187,7 +187,7 @@ class DesktopBridge:
             body, _ = self._read('/api/status', 16384, 'application/json')
             data = json.loads(body)
             if (not isinstance(data, dict) or data.get('app') != 'go2-remote'
-                    or data.get('control_enabled') is not False):
+                    or type(data.get('control_enabled')) is not bool):
                 raise ValueError('Unexpected upstream')
             reachable = True
         except (ValueError, UpstreamUnavailable):

@@ -5,7 +5,7 @@
   let enabled = false, active = null;
   async function post(data) {
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 300);
+    const timer = setTimeout(() => abort.abort(), data.action === 'hold' ? 300 : 1000);
     try {
       const response = await fetch('/api/control', {method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-Go2-Control': '1'},
@@ -25,7 +25,7 @@
     if (held) {
       held.cancelled = true; clearTimeout(held.timer);
       held.button.classList.remove('held');
-      if (held.token) post({action: 'stop', token: held.token}).catch(() => lock('通信断 / 再有効化が必要'));
+      if (held.token) post({action: 'stop', token: held.token}).catch(() => { if (!active && enabled) state.textContent = '停止要求の応答なし / 通信復帰後に押し直してください'; });
     }
     if (relock) lock('ロック中');
     else if (enabled) state.textContent = '停止要求済み / 長押しで操作';
@@ -47,10 +47,10 @@
           if (held.cancelled) return;
           state.textContent = reply.mode === 'dry-run' ? '模擬操作中 / 実機には送信しません' : '速度指令送信中 / 離すと停止';
           held.timer = setTimeout(pump, 50);
-        } catch (_) { stop(true); state.textContent = '通信遅延・切断 / 再有効化が必要'; }
+        } catch (_) { if (active !== held) return; stop(); state.textContent = '通信遅延で停止 / ボタンを離して押し直してください'; }
       };
       await pump();
-    } catch (_) { stop(true); state.textContent = '操作接続不可 / 他端末の操作・接続を確認'; }
+    } catch (_) { if (active !== held) return; stop(); state.textContent = '操作接続不可 / 少し待って押し直してください'; }
   }
   unlock.addEventListener('click', async () => {
     if (enabled) { stop(true); return; }
@@ -70,7 +70,7 @@
     button.addEventListener('contextmenu', event => event.preventDefault());
   });
   document.querySelectorAll('[data-motion-stop]').forEach(button => button.addEventListener('click', () => stop(true)));
-  window.addEventListener('blur', () => stop(true));
+  window.addEventListener('blur', () => stop());
   window.addEventListener('pagehide', () => stop(true));
   document.addEventListener('visibilitychange', () => {if (document.hidden) stop(true);});
   document.addEventListener('keydown', event => {if (event.key === 'Escape') stop(true);});
