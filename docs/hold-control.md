@@ -44,6 +44,8 @@ sudo bash deploy/install-go2-startup.sh
 
 戻す場合は追加した`go2-remote.service`と`go2-remote-network.service`を停止・無効化し、従来viewerを起動する。既存センサーサービスの自動起動設定は変更しない。
 
+実機操作の承認後にモードを切り替えるには、配備先から`sudo bash deploy/set-control-mode.sh live`を実行する。閲覧・模擬へ戻す場合は引数を`dry-run`にする。変更は再起動後も保持されるが、操作権限は保持されず、ボタンを操作するまでは指令を送らない。モードの切り替えでサービスが再起動するため映像/APIが一時的に切れる。
+
 ## PC起動設定
 
 `run-desktop.sh`はサイトを維持したままSSH切断時に2秒間隔で再試行。Go2復帰後に既存IP/8090へ接続する。IP・鍵は従来通り。プロセス終了時には自分で生成したSSH/HTTPプロセスだけを終了する。
