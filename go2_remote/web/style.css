@@ -6,3 +6,8 @@
 #panel-toggle[aria-expanded="false"]{width:auto;gap:12px;align-items:center;padding:2px 0;white-space:nowrap}
 
 [data-motion]{touch-action:none;user-select:none} [data-motion].held{background:#197658;color:white}
+#lidar-settings{border:1px solid #34455a;border-radius:10px;padding:12px;margin-bottom:14px;background:#101d2c}
+.map-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.map-toolbar span{font-size:12px;color:#8fdcc3}
+#lidar-settings details{margin-top:12px}#lidar-settings summary{cursor:pointer}#mount-state{font-size:12px;color:#99abc1;margin-left:14px}
+.mount-fields{display:flex;flex-wrap:wrap;align-items:end;gap:10px}.mount-fields label{display:grid;gap:5px;font-size:12px}.mount-fields input{width:90px;background:#0b1724;border:1px solid #39506a;border-radius:5px;padding:8px}
+#lidar-settings p{font-size:12px;line-height:1.7;color:#99abc1}

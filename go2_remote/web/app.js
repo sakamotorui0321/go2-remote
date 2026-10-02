@@ -5,7 +5,7 @@ const sources = {
   rgb: {name: '外付け / RealSense RGB', origin: 'stream_origin', path: '/color', note: '既存の花検出枠付きカラー映像です。未加工RGBの配信は今後追加します。'},
   depth: {name: '外付け / RealSense Depth', origin: 'stream_origin', path: '/depth', note: '深度の疑似カラー映像です。数値の深度データではありません。'},
   'body-lidar': {cloud: true, name: '本体 / LiDAR 点群', note: '本体LiDAR /utlidar/cloud（未更新時はcloud_deskewed）。実データを受信したときだけ表示します。ドラッグで回転、ホイールで拡大。'},
-  'external-lidar': {cloud: true, name: '外付け / LiDAR 点群', note: 'L2 /unilidar/cloud：センサー座標系の点群です。機器の取付位置は未確認。ドラッグで回転、ホイールで拡大。'},
+  'external-lidar': {cloud: true, name: '外付け / LiDAR 点群', note: 'L2点群：取付補正後は、自己位置で固定座標へ変換して設定時間だけ保持します。ドラッグで回転、ホイールで拡大。'},
   all: {name: '補助表示 / 6画面', origin: 'stream_origin', path: '/all', note: '既存の合成映像です。LiDAR点群は含まれません。'},
   map: {name: '補助表示 / 俯瞰マップ', origin: 'stream_origin', path: '/map', note: 'RealSenseの深度と自己位置から作ったマップです。'},
   '3d': {name: '補助表示 / RealSense 3D', origin: 'stream_origin', path: '/3d', note: 'RealSense由来の3D描画映像です。LiDAR点群ではありません。'},
@@ -59,6 +59,7 @@ function selectSource(key) {
   const resume = active;
   stop(false); selected = key;
   const source = sources[key];
+  $('lidar-settings').hidden = key !== 'external-lidar';
   $('source-title').textContent = source.name; $('empty-title').textContent = source.name;
   $('empty-description').textContent = source.path ? '「映像に接続」で配信を表示します。' : source.note;
   $('source-note').textContent = source.note; $('connect').disabled = !config || !supported(source);

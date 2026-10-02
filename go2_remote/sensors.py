@@ -3,6 +3,7 @@ import math
 import struct
 import threading
 import time
+from .cloud_pose import PoseHistory
 
 TOPICS = {'external-lidar': '/unilidar/cloud', 'body-lidar': '/utlidar/cloud'}
 BODY_TOPICS = ('/utlidar/cloud', '/utlidar/cloud_deskewed')
@@ -72,12 +73,23 @@ class SensorBridge:
             from rclpy.executors import SingleThreadedExecutor
             from rclpy.qos import qos_profile_sensor_data
             from sensor_msgs.msg import PointCloud2
+            from nav_msgs.msg import Odometry
             context = Context()
             rclpy.init(context=context)
             node = rclpy.create_node('go2_remote_readonly', context=context)
             executor = SingleThreadedExecutor(context=context)
             executor.add_node(node)
             subscriptions = []
+            poses = PoseHistory()
+            def odometry(message):
+                if message.header.frame_id != 'odom' or message.child_frame_id != 'base_link':
+                    return
+                p, q = message.pose.pose.position, message.pose.pose.orientation
+                try:
+                    poses.add(time.monotonic(), message.header.stamp.sec + message.header.stamp.nanosec/1e9,
+                              [p.x,p.y,p.z], [q.x,q.y,q.z,q.w])
+                except ValueError:
+                    pass
             active = None
             def callback(message, source, topic):
                 now = time.monotonic()
@@ -91,8 +103,15 @@ class SensorBridge:
                     return
                 try:
                     points = xyz_points(message)
+                    pose = None
+                    if source == 'external-lidar' and message.header.frame_id == 'unilidar_lidar':
+                        stamp = message.header.stamp.sec + message.header.stamp.nanosec/1e9
+                        delay = time.time() - stamp
+                        if 0 <= delay <= .25:
+                            pose = poses.at(now-delay)
                     with self.lock:
                         self.clouds[source] = {'points': points, 'received': now, 'topic': topic,
+                            'pose': pose,
                             'received_unix': time.time(), 'frame': message.header.frame_id,
                             'input_points': message.width * message.height,
                             'sequence': (last['sequence'] + 1) if last else 1}
@@ -108,6 +127,9 @@ class SensorBridge:
                     subscriptions = []
                     active = wanted
                     if active:
+                        if active == 'external-lidar':
+                            subscriptions.append(node.create_subscription(Odometry, '/utlidar/robot_odom',
+                                                                          odometry, qos_profile_sensor_data))
                         topics = BODY_TOPICS if active == 'body-lidar' else (TOPICS[active],)
                         for topic in topics:
                             subscriptions.append(node.create_subscription(PointCloud2, topic,

@@ -30,7 +30,7 @@ ssh -t unitree@100.121.105.12 'sudo systemctl restart go2-remote.service'
 ssh -t unitree@100.121.105.12 'sudo systemctl restart go2-remote-network.service go2-remote.service && sudo systemctl start go2-l2.service go2-camera.service go2-mjpeg.service go2-map.service'
 ```
 
-sudoパスワードは表示された端末内で入力する。スクリプトには保存しない。復旧前に移動ボタンを離す。最後のコマンドは映像・センサー配信を一時的に再起動するが、歩容変更・走行指令は送らない。再起動後に操作権限を引き継いだり、自動で動き出したりはしない。
+sudoパスワードは表示された端末内で入力する。スクリプトには保存しない。復旧前に移動ボタンを離す。最後のコマンドは映像・センサー配信を一時的に再起動する。静歩行自動設定の登録後は、そのOS起動中にまだ未実行の場合だけ1061を送る。走行指令は送らない。再起動後に操作権限を引き継いだり、自動で動き出したりはしない。
 
 PowerShell用の同じ操作も同梱している。ノートPC側ではそのPCで使用しているSSH鍵・設定を使う。
 
@@ -63,3 +63,20 @@ PowerShell用の同じ操作も同梱している。ノートPC側ではそのPC
 SSH切断中のサイト維持・再試行と、PCアプリ異常終了時の再起動は模擬試験で確認済み。Go2のsystemd自動起動登録は完了済み。遠隔Start/Recoverコマンド単独の実操作と、学外回線・走行中の操作感は未確認。
 
 同日10:38頃の再起動では、新しい待機処理が起動約213秒後に完了し、追加操作なしでSSH・サイト・映像・両内部IPが復帰した。起動3分時点ではviewerがまだ起動待ちだったため「Go2応答なし」と表示された。正面/RGBを各30秒確認し、各58要求中のエラーは正面1件、RGB0件。継続的な更新は確認できたが、再起動前の画面フリーズ原因は未特定（前回起動ログが永続保存されていなかった）。
+
+## 再起動時の静歩行切替（2026-10-02追加）
+
+ユーザーが前後左右・旋回を確認後、再起動時のStaticWalk自動設定を承認した。更新版を配置後、Go2のSSH端末で一度登録する。
+
+```bash
+sudo bash /home/unitree/go2-hold-4c0ee6a/deploy/install-go2-startup.sh
+systemctl is-enabled go2-remote-gait.service
+systemctl --no-pager status go2-remote-gait.service
+journalctl -b -u go2-remote-gait.service --no-pager
+```
+
+`go2-remote-gait.service` はネットワーク復旧後、viewer開始前に実行する。最大45秒、最新の静止状態（水平速度0.03 m/s未満・旋回0.05 rad/s未満が0.5秒継続）とAPI受信者を待ち、1061のみ1回送信して応答0を確認する。速度・姿勢指令、操作権限取得は行わない。歩容設定で足の状態が変わる可能性はあるため、登録時は移動ボタンを離す。
+
+`/run/go2-remote-gait/attempted` を送信前に排他的に作り、成功時のみ `success` を残す。RuntimeDirectoryは停止時も保持され、OS再起動時に消える。同じ起動中にviewerやサービスを再起動しても重複送信しない。応答不明時は自動再送せず、ログを確認する。マーカーを安易に消して再試行しない。
+
+モード切替失敗だけで映像復旧が止まらないよう、viewerはこのサービスをWants/Afterで参照する。成功確認なしでもサイトは起動するので、歩行できない場合は上記ログで区別する。今回の登録前の既存サービスにはこの処理は含まれない。次の実機電源再投入での自動切替は未確認。

@@ -218,6 +218,21 @@ class DesktopBridge:
                 state = 'stale'
             step = max(1, math.ceil(len(points) / limit))
             result = {k: data[k] for k in ('frame', 'sequence', 'input_points', 'received_unix') if k in data}
+            pose = data.get('pose')
+            if pose is not None:
+                if not isinstance(pose, dict) or pose.get('frame') != 'odom' or pose.get('sync') != 'host_receive_time':
+                    raise ValueError('Invalid cloud pose')
+                for name, size in (('xyz',3), ('quaternion',4)):
+                    values = pose.get(name)
+                    if not isinstance(values,list) or len(values) != size or any(type(v) not in (int,float) or not math.isfinite(v) for v in values):
+                        raise ValueError('Invalid cloud pose values')
+                if not isinstance(pose.get('session'),str) or len(pose['session']) != 32:
+                    raise ValueError('Invalid pose session')
+                if type(pose.get('sample_gap')) not in (int,float) or not 0 < pose['sample_gap'] <= .1:
+                    raise ValueError('Invalid pose gap')
+                if not .99 < sum(v*v for v in pose['quaternion']) < 1.01:
+                    raise ValueError('Invalid pose quaternion')
+                result['pose'] = {k:pose[k] for k in ('xyz','quaternion','session','frame','sync','sample_gap')}
             topic = data.get('topic', TOPICS[source])
             allowed_topics = BODY_TOPICS if source == 'body-lidar' else (TOPICS[source],)
             if topic not in allowed_topics:

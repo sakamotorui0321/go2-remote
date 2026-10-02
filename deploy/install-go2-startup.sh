@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Run once on Go2 with sudo. Default is a NON-ACTUATING control dry run.
+# Run after approval of boot-time StaticWalk. Default velocity control is dry-run.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo 'Run with sudo on Go2' >&2; exit 1; }
 root=$(cd "$(dirname "$0")/.." && pwd)
 [[ $root == /home/unitree/* && $root != *' '* && -f $root/go2_remote/control.py ]] || exit 1
-for unit in go2-remote-network.service go2-remote.service go2-remote-network-guard.service go2-remote-network-guard.timer; do
+for unit in go2-remote-network.service go2-remote.service go2-remote-network-guard.service go2-remote-network-guard.timer go2-remote-gait.service; do
   existing=/etc/systemd/system/$unit
   if [[ -e $existing ]] && ! grep -q '^# Managed by go2-remote startup installer$' "$existing"; then
     echo "Existing unmanaged $existing; inspect before installation" >&2
@@ -33,12 +33,32 @@ RestartSec=15
 [Install]
 WantedBy=multi-user.target
 EOF
+cat > /etc/systemd/system/go2-remote-gait.service <<EOF
+# Managed by go2-remote startup installer
+[Unit]
+Description=Select approved StaticWalk once per Go2 boot (no velocity command)
+After=go2-remote-network.service
+Requires=go2-remote-network.service
+Before=go2-remote.service
+[Service]
+Type=oneshot
+User=unitree
+WorkingDirectory=$root
+RuntimeDirectory=go2-remote-gait
+RuntimeDirectoryPreserve=yes
+ExecStart=/bin/bash $root/deploy/run-startup-gait.sh
+TimeoutStartSec=60
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+EOF
 cat > /etc/systemd/system/go2-remote.service <<EOF
 # Managed by go2-remote startup installer
 [Unit]
 Description=Go2 remote viewer and supervised velocity bridge
-After=go2-remote-network.service
+After=go2-remote-network.service go2-remote-gait.service
 Requires=go2-remote-network.service
+Wants=go2-remote-gait.service
 StartLimitIntervalSec=0
 [Service]
 User=unitree
@@ -75,7 +95,7 @@ AccuracySec=2
 WantedBy=timers.target
 EOF
 systemctl daemon-reload
-systemctl enable go2-remote-network.service go2-remote.service
+systemctl enable go2-remote-network.service go2-remote.service go2-remote-gait.service
 systemctl enable --now go2-remote-network-guard.timer
 systemctl start go2-remote.service
 systemctl --no-pager --full status go2-remote.service

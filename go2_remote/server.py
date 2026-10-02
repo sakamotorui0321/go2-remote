@@ -148,6 +148,7 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None):
                      '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
                      '/style.css': ('style.css', 'text/css; charset=utf-8'),
                      '/cloud.js': ('cloud.js', 'text/javascript; charset=utf-8'),
+                     '/cloud-map.js': ('cloud-map.js', 'text/javascript; charset=utf-8'),
                      '/receiver.js': ('receiver.js', 'text/javascript; charset=utf-8')}
             if path not in files:
                 self.send_json(404, {'error': 'not_found'})

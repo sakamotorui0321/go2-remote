@@ -1,0 +1,23 @@
+const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
+const ctx={window:{}}; vm.runInNewContext(fs.readFileSync('go2_remote/web/cloud-map.js','utf8'),ctx);
+const CloudMap=ctx.window.CloudMap;
+const mount=[.2,0,.3,0,0,0];
+// The same wall point stays at world [2,1,1], including the sensor lever arm.
+const a=CloudMap.transform([1.8,1,.7],{xyz:[0,0,0],quaternion:[0,0,0,1]},mount);
+const b=CloudMap.transform([.8,-1,.7],{xyz:[1,0,0],quaternion:[0,0,Math.SQRT1_2,Math.SQRT1_2]},mount);
+for(let i=0;i<3;i++) assert.ok(Math.abs(a[i]-b[i])<1e-9);
+const rotated=CloudMap.transform([1,0,0],{xyz:[0,0,0],quaternion:[0,0,0,1]},[0,0,0,0,0,90]);
+assert.ok(Math.abs(rotated[0])<1e-9); assert.equal(rotated[1],1);
+const map=new CloudMap();
+const cloud={state:'fresh',frame:'unilidar_lidar',sequence:1,age_seconds:.2,points:[[1,0,0]],pose:{session:'a',xyz:[0,0,0],quaternion:[0,0,0,1]}};
+assert.equal(map.add(cloud,null,1000),false,'uncalibrated clouds never accumulate');
+map.add(cloud,mount,1000); map.add(cloud,mount,4000);
+assert.equal(map.points(5700,5).length,1); assert.equal(map.points(5800,5).length,0,'duplicates do not renew TTL');
+map.add({...cloud,sequence:2},mount,6000);
+map.add({...cloud,pose:{...cloud.pose,session:'b'},points:[[9,0,0]]},mount,6200);
+assert.equal(map.voxels.size,1,'odometry resets discard the old world');
+map.add({...cloud,state:'stale',sequence:3},mount,6300); assert.equal(map.voxels.size,1);
+for(let i=0;i<41000;i++) map.voxels.set(String(i),{point:[i,0,0],time:6000});
+map.add({...cloud,sequence:4,pose:{...cloud.pose,session:'b'}},mount,6400);
+assert.equal(map.voxels.size,40000,'bounded memory');
+console.log('World transform, mount rotation, TTL, stale/reset and point cap passed');
