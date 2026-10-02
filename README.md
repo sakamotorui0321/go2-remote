@@ -8,6 +8,69 @@ Go2搭載PCに配置する遠隔閲覧アプリです。既存の前面カメラ
 - [映像通信量削減・遅延の測定結果と限界](docs/video-optimization.md)
 - [長押し操作の仕様](docs/hold-control.md)
 
+## ノートPCからGo2とデスクトップを起動する
+
+**WindowsのノートPCのPowerShell** で以下を実行します。両機は電源ON・ネット接続済み、ノートPCは共有を許可されたTailscaleへログインしておいてください。デスクトップは `agono` でWindowsにログインしたままにします（画面ロックは可、ログアウト・スリープは不可）。この操作は電源投入ではなく、プログラムの起動です。
+
+初回のみ、GitHubのこの非公開リポジトリを読めるアカウントで認証し、取得します。GitとWindowsのOpenSSHクライアントが必要です。
+
+```powershell
+cd $HOME
+git clone https://github.com/sakamotorui0321/go2-remote.git
+cd go2-remote
+```
+
+2回目以降は、取得済みのコードを更新します（取得は **pull**、変更をGitHubへ送るのがpushです）。ノートPCで編集中の変更があってpullに失敗した場合は、その変更を消さず確認してください。
+
+```powershell
+cd "$HOME\go2-remote"
+git pull --ff-only
+```
+
+初回はSSH接続も確認します。デスクトップ側の認証には **Windowsアカウントのパスワード（PINではありません）**、または登録済みSSH鍵を使います。ホスト鍵の初回確認では接続先と指紋を照合してください。鍵やパスワードをGitHubへ保存する必要はありません。
+
+```powershell
+ssh agono@100.74.225.72 whoami
+ssh unitree@100.121.105.12 hostname
+```
+
+**両方を起動：** Go2のsudoパスワードを求められたら端末内だけに入力します。起動済みならそのまま使い、移動指令は送りません。Go2は既存の起動時歩容設定を引き続き使います。
+
+```powershell
+cd "$HOME\go2-remote"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\start-remote.ps1
+```
+
+完了後、[操作サイトを開く](http://100.74.225.72:8091/)。起動コマンドが終わったらノートPCのターミナルは閉じて構いません。Go2はsystemd、このPCはタスクスケジューラ内の監視処理で動作します。サイト到達の確認と、映像・点群の更新確認は別です。
+
+**状態確認のみ：**
+
+```powershell
+cd "$HOME\go2-remote"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\start-remote.ps1 -Action Status
+```
+
+**デスクトップだけ起動：** Go2がまだ起動していなくても使えます。
+
+```powershell
+ssh agono@100.74.225.72 'schtasks.exe /Run /TN Go2RemoteViewer'
+```
+
+Go2が起動直後の場合、内部LANの準備に3〜4分かかることがあります。Go2だけの再起動・復旧は [遠隔復旧手順](docs/remote-recovery.md) を参照してください。ノートPCの `git pull` はコード取得だけで、Go2やデスクトップの稼働コードを自動更新しません。
+
+### デスクトップ側の初回設定（現在のPCでは登録済み）
+
+このPCはSSHサーバーが稼働済みです。以下で現在のユーザーのWSL環境を使う `Go2RemoteViewer` タスクを登録しました。別PCへ移す場合は、そのPCへのSSH認証・Tailscale・WSL・Go2接続鍵・依存パッケージを準備し、そのPC上のPowerShellで一度実行します。
+
+```powershell
+cd 'C:\Users\agono\OneDrive\ドキュメント\ChatGPT\Go2_遠隔'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\install-desktop-task.ps1
+```
+
+登録スクリプトはパスワードを保存せず、Windowsの電源設定・SSH公開範囲を変更しません。停止からの遠隔起動には、ノートPCからこのPCへのSSH認証が必要です。ログアウト後・Windows再起動後の無人ログインは設定していません。
+
+2026-10-02確認：タスク登録、サイト起動済み時のタスク実行（終了0・二重起動なし）、サイト応答、SSH失敗・サイト未応答の模擬検証を完了。ノートPCからの実SSH認証、停止中からの遠隔起動、Windows再起動後の動作は未確認です。
+
 ## 次の作業：研究室デスクトップへの移行
 
 花検出・数値深度・地図生成をPC側へ移す候補も実装しました。[RGB-D移行候補と実機切替手順](docs/rgbd-migration.md)を参照してください。通常の閲覧モードと独立したプレビューで準備し、Go2のカメラ所有者切替は承認後に試験します。
