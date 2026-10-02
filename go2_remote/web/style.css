@@ -11,3 +11,27 @@
 #lidar-settings details{margin-top:12px}#lidar-settings summary{cursor:pointer}#mount-state{font-size:12px;color:#99abc1;margin-left:14px}
 .mount-fields{display:flex;flex-wrap:wrap;align-items:end;gap:10px}.mount-fields label{display:grid;gap:5px;font-size:12px}.mount-fields input{width:90px;background:#0b1724;border:1px solid #39506a;border-radius:5px;padding:8px}
 #lidar-settings p{font-size:12px;line-height:1.7;color:#99abc1}
+
+/* Desktop: reserve room for controls, and give the remaining height to video. */
+.stream-bar{justify-content:flex-end}
+@media(min-width:900px){
+  main{height:100dvh;min-height:620px;display:flex;flex-direction:column;gap:8px;padding:10px 18px}
+  main>header{flex-shrink:0;min-height:42px;margin:0}
+  .viewer{flex:1 1 0;min-height:200px;height:auto}
+  .viewer:fullscreen{height:100vh}
+  .source-panel{max-height:calc(100% - 28px);overflow-y:auto}
+  #placeholder{padding:30px 20px}
+  .stream-bar{flex-shrink:0;margin:0}
+  #lidar-settings{flex-shrink:0;padding:7px 12px;margin:0}
+  .map-toolbar{gap:10px}
+  .map-toolbar button,.map-toolbar select{padding:7px 12px}
+  .control-dock{flex-shrink:0;grid-template-columns:minmax(360px,1.5fr) minmax(225px,1fr) minmax(130px,.5fr);padding:10px 12px;gap:12px}
+  .tabs{margin-bottom:6px}.tabs button{padding:6px 18px}
+  .movement{gap:10px}.dpad{gap:4px}.dpad button{padding:8px;min-height:34px}
+  .turn{font-size:26px;min-width:58px;padding:8px}
+  .lock-panel,.control-dock .stop-panel{grid-column:auto;border-top:0;border-left:1px solid #30455c;padding:0 0 0 12px;flex-direction:column;align-items:stretch;gap:0}
+  .lock-panel p,.stop-panel p{margin:5px 0;font-size:11px;line-height:1.5}
+  .control-dock .stop-panel .stop{padding:18px 8px;font-size:22px}
+  #terminal-log{height:82px}
+  main>footer{flex-shrink:0;padding:2px 4px}
+}
