@@ -159,6 +159,8 @@ class DesktopTests(unittest.TestCase):
         self.cloud['pose'] = dict(xyz=[0,0,.3],quaternion=[0,0,0,1],frame='odom',
                                  session='a'*32,sync='host_receive_time',sample_gap=.01)
         self.assertEqual(self.bridge.get_cloud('external-lidar',100)['pose'],self.cloud['pose'])
+        self.cloud['pose']['frame']='sport_odom'
+        self.assertEqual(self.bridge.get_cloud('external-lidar',100)['pose']['frame'],'sport_odom')
         self.cloud['pose']['quaternion'] = [0,0,0,0]
         with self.assertRaises(UpstreamUnavailable): self.bridge.get_cloud('external-lidar',100)
 

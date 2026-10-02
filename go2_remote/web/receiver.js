@@ -27,6 +27,11 @@ window.SensorReceiver = class {
         $('mount-state').textContent='取付補正：このブラウザーに保存済み';
       }
     } catch (_) { /* A browser may disallow local storage. */ }
+    if (!this.mount) {
+      this.mount=window.CloudMap.defaultMount;
+      fields.forEach((id,i)=>$(id).value=this.mount[i]);
+      $('mount-state').textContent='共通初期値：前20cm・上11cm / 写真と概測（未精密校正）';
+    }
     $('mount-save').addEventListener('click',()=>{
       const values=fields.map(id=>$(id).value.trim());
       const mount=values.map(Number);
@@ -62,6 +67,7 @@ window.SensorReceiver = class {
     if (this.blob) URL.revokeObjectURL(this.blob); this.blob = null;
     document.getElementById('cloud').hidden = true; this.cloud.set([]);
     this.key=null; this.latestCloud=null; this.map.clear();
+    document.getElementById('map-state').textContent='保持停止 / 蓄積点群なし';
     document.getElementById('bandwidth').textContent = '—';
   }
   start(key, isCloud) {

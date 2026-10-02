@@ -4,6 +4,14 @@ from go2_remote.cloud_pose import PoseHistory
 
 
 class PoseTests(unittest.TestCase):
+    def test_sport_pose_frame_and_wxyz_conversion(self):
+        poses=PoseHistory(frame='sport_odom')
+        wxyz=[math.sqrt(.5),0,0,math.sqrt(.5)]
+        q=wxyz[1:]+wxyz[:1]
+        poses.add(1,1,[.2,0,.32],q); poses.add(1.01,1.01,[.2,0,.32],q)
+        pose=poses.at(1.005)
+        self.assertEqual(pose['frame'],'sport_odom')
+        self.assertAlmostEqual(pose['quaternion'][2],math.sqrt(.5))
     def test_different_source_clock_and_quaternion_sign(self):
         poses = PoseHistory()
         poses.add(10, -3300, [1,0,0], [0,0,0,1])

@@ -1,6 +1,9 @@
 'use strict';
 // Fixed odometry coordinates. Never accumulate unregistered sensor-local scans.
 window.CloudMap = class {
+  // 2026-10-02 owner measurements/photo; approximate, not precision calibration.
+  // Floor to L2 bottom 0.43 m minus standing body origin about 0.32 m.
+  static get defaultMount() { return [.20,0,.11,0,0,0]; }
   constructor() { this.voxels = new Map(); this.session = null; this.sequence = null; }
   clear() { this.voxels.clear(); this.session = null; this.sequence = null; }
   static rotate([x,y,z], [qx,qy,qz,qw]) {

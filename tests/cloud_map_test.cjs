@@ -1,6 +1,8 @@
 const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
 const ctx={window:{}}; vm.runInNewContext(fs.readFileSync('go2_remote/web/cloud-map.js','utf8'),ctx);
 const CloudMap=ctx.window.CloudMap;
+const origin=CloudMap.transform([0,0,0],{xyz:[0,0,.32],quaternion:[0,0,0,1]},CloudMap.defaultMount);
+assert.ok(Math.abs(origin[2]-.43)<1e-9,'floor height is not added twice');
 const mount=[.2,0,.3,0,0,0];
 // The same wall point stays at world [2,1,1], including the sensor lever arm.
 const a=CloudMap.transform([1.8,1,.7],{xyz:[0,0,0],quaternion:[0,0,0,1]},mount);

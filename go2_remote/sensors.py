@@ -73,21 +73,21 @@ class SensorBridge:
             from rclpy.executors import SingleThreadedExecutor
             from rclpy.qos import qos_profile_sensor_data
             from sensor_msgs.msg import PointCloud2
-            from nav_msgs.msg import Odometry
+            from unitree_go.msg import SportModeState
             context = Context()
             rclpy.init(context=context)
             node = rclpy.create_node('go2_remote_readonly', context=context)
             executor = SingleThreadedExecutor(context=context)
             executor.add_node(node)
             subscriptions = []
-            poses = PoseHistory()
+            poses = PoseHistory(frame='sport_odom')
             def odometry(message):
-                if message.header.frame_id != 'odom' or message.child_frame_id != 'base_link':
-                    return
-                p, q = message.pose.pose.position, message.pose.pose.orientation
+                # SportModeState stays available without the body-LiDAR odom publisher.
+                # Its position and WXYZ IMU quaternion matched robot_odom in the probe.
+                q = message.imu_state.quaternion
+                received = time.monotonic()
                 try:
-                    poses.add(time.monotonic(), message.header.stamp.sec + message.header.stamp.nanosec/1e9,
-                              [p.x,p.y,p.z], [q.x,q.y,q.z,q.w])
+                    poses.add(received, received, message.position, [q[1],q[2],q[3],q[0]])
                 except ValueError:
                     pass
             active = None
@@ -128,7 +128,7 @@ class SensorBridge:
                     active = wanted
                     if active:
                         if active == 'external-lidar':
-                            subscriptions.append(node.create_subscription(Odometry, '/utlidar/robot_odom',
+                            subscriptions.append(node.create_subscription(SportModeState, '/sportmodestate',
                                                                           odometry, qos_profile_sensor_data))
                         topics = BODY_TOPICS if active == 'body-lidar' else (TOPICS[active],)
                         for topic in topics:

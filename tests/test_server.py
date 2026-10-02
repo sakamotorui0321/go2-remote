@@ -1,6 +1,9 @@
 import json
 import tempfile
 import threading
+import socket
+import contextlib
+import io
 import unittest
 import urllib.error
 import urllib.request
@@ -11,6 +14,14 @@ from go2_remote.server import load_config, handler_for
 
 
 class ServerTests(unittest.TestCase):
+    def test_idle_connection_times_out_before_path_without_traceback(self):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            with socket.create_connection(self.server.server_address,timeout=4) as connection:
+                self.assertEqual(connection.recv(1),b'')
+        self.assertNotIn('Traceback',errors.getvalue())
+        self.assertIn('Request timed out',errors.getvalue())
+
     def setUp(self):
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), handler_for(load_config()))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)

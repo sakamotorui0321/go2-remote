@@ -191,7 +191,7 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None):
                 self.send_json(503, {'error': 'control_unavailable'})
 
         def log_message(self, fmt, *args):
-            if urlsplit(self.path).path not in ('/api/frame', '/api/cloud', '/api/status', '/api/control'):
+            if urlsplit(getattr(self, 'path', '')).path not in ('/api/frame', '/api/cloud', '/api/status', '/api/control'):
                 super().log_message(fmt, *args)
 
     return Handler

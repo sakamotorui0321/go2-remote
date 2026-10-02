@@ -220,7 +220,7 @@ class DesktopBridge:
             result = {k: data[k] for k in ('frame', 'sequence', 'input_points', 'received_unix') if k in data}
             pose = data.get('pose')
             if pose is not None:
-                if not isinstance(pose, dict) or pose.get('frame') != 'odom' or pose.get('sync') != 'host_receive_time':
+                if not isinstance(pose, dict) or pose.get('frame') not in ('odom', 'sport_odom') or pose.get('sync') != 'host_receive_time':
                     raise ValueError('Invalid cloud pose')
                 for name, size in (('xyz',3), ('quaternion',4)):
                     values = pose.get(name)

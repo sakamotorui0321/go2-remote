@@ -17,7 +17,8 @@ def quaternion(values):
 
 
 class PoseHistory:
-    def __init__(self):
+    def __init__(self, frame='odom'):
+        self.frame = frame
         self.samples = deque(maxlen=800)
         self.session = uuid.uuid4().hex
 
@@ -52,6 +53,6 @@ class PoseHistory:
                 if sum(x*y for x,y in zip(a,b)) < 0:
                     b = [-v for v in b]
                 q = quaternion([x+(y-x)*t for x,y in zip(a,b)])
-                return dict(xyz=xyz, quaternion=q, frame='odom', session=self.session,
+                return dict(xyz=xyz, quaternion=q, frame=self.frame, session=self.session,
                             sync='host_receive_time', sample_gap=right[0]-left[0])
         return None
