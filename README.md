@@ -30,9 +30,11 @@ git pull --ff-only
 初回はSSH接続も確認します。デスクトップ側の認証には **Windowsアカウントのパスワード（PINではありません）**、または登録済みSSH鍵を使います。ホスト鍵の初回確認では接続先と指紋を照合してください。鍵やパスワードをGitHubへ保存する必要はありません。
 
 ```powershell
-ssh agono@100.74.225.72 whoami
+ssh -p 2222 agono@100.74.225.72 whoami
 ssh unitree@100.121.105.12 hostname
 ```
+
+このPCのSSH受付は **2222番** です。TailscaleはWSL側、OpenSSHはWindows側なので、Tailscale Serveで `2222 → Windowsのlocalhost:22` を転送しています。22番への直接接続では起動できません。Windowsのパスワード認証または登録済み鍵が必要です。ED25519ホスト鍵の確認済み指紋：`SHA256:+7uk+zp33Tciai2ICvZnuqVqjVdNEabdCoZ0QJJ8vrE`。
 
 **両方を起動：** Go2のsudoパスワードを求められたら端末内だけに入力します。起動済みならそのまま使い、移動指令は送りません。Go2は既存の起動時歩容設定を引き続き使います。
 
@@ -53,7 +55,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\start-remote.ps
 **デスクトップだけ起動：** Go2がまだ起動していなくても使えます。
 
 ```powershell
-ssh agono@100.74.225.72 'schtasks.exe /Run /TN Go2RemoteViewer'
+ssh -p 2222 agono@100.74.225.72 'schtasks.exe /Run /TN Go2RemoteViewer'
 ```
 
 Go2が起動直後の場合、内部LANの準備に3〜4分かかることがあります。Go2だけの再起動・復旧は [遠隔復旧手順](docs/remote-recovery.md) を参照してください。ノートPCの `git pull` はコード取得だけで、Go2やデスクトップの稼働コードを自動更新しません。
@@ -65,11 +67,16 @@ Go2が起動直後の場合、内部LANの準備に3〜4分かかることがあ
 ```powershell
 cd 'C:\Users\agono\OneDrive\ドキュメント\ChatGPT\Go2_遠隔'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\install-desktop-task.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\install-desktop-ssh.ps1
 ```
+
+`install-desktop-ssh.ps1` はこのPCのWSLミラーネットワーク用です。Windows SSHへの接続を確認してから、Tailscale内限定の2222番転送を永続設定します。Windowsファイアウォールを広げたり、インターネット公開したりしません。WSL/Tailscale自体が停止している場合、この経路では起動できません。
 
 登録スクリプトはパスワードを保存せず、Windowsの電源設定・SSH公開範囲を変更しません。停止からの遠隔起動には、ノートPCからこのPCへのSSH認証が必要です。ログアウト後・Windows再起動後の無人ログインは設定していません。
 
 2026-10-02確認：タスク登録、サイト起動済み時のタスク実行（終了0・二重起動なし）、サイト応答、SSH失敗・サイト未応答の模擬検証を完了。ノートPCからの実SSH認証、停止中からの遠隔起動、Windows再起動後の動作は未確認です。
+
+同日追記：ノートPCからの22番接続拒否を受け、上記2222番転送を追加。Tailscale IPの2222番からWindows OpenSSHのバナーとホスト鍵をローカル検証済みです。ノートPCからの認証・タスク起動は再確認待ちです。
 
 ## 次の作業：研究室デスクトップへの移行
 

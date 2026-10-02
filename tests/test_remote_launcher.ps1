@@ -10,7 +10,10 @@ foreach ($case in @(
     $body = @'
 function global:ssh {
     if ($args -contains 'unitree@100.121.105.12') { $global:LASTEXITCODE = GO2_CODE }
-    elseif ($args -contains 'agono@100.74.225.72') { Write-Output 'DESKTOP_ATTEMPTED'; $global:LASTEXITCODE = DESKTOP_CODE }
+    elseif ($args -contains 'agono@100.74.225.72') {
+        if (($args -notcontains '-p') -or ($args -notcontains 2222)) { throw 'Desktop SSH must use port 2222' }
+        Write-Output 'DESKTOP_ATTEMPTED'; $global:LASTEXITCODE = DESKTOP_CODE
+    }
     else { throw 'Unexpected target' }
 }
 function global:Invoke-RestMethod { HEALTH_RESULT }

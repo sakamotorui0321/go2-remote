@@ -4,7 +4,7 @@
 
 ## 出発前：デスクトップ
 
-ノートPCから両方を起動する手順は [README](../README.md#ノートpcからgo2とデスクトップを起動する) を参照。現在のPCには `Go2RemoteViewer` タスクを登録済みで、`ssh agono@100.74.225.72 'schtasks.exe /Run /TN Go2RemoteViewer'` で起動できる構成。Windowsのagonoユーザーはログインを維持する（ロック可）。ノートPCからのSSH認証は別途必要。
+ノートPCから両方を起動する手順は [README](../README.md#ノートpcからgo2とデスクトップを起動する) を参照。現在のPCには `Go2RemoteViewer` タスクを登録済みで、`ssh -p 2222 agono@100.74.225.72 'schtasks.exe /Run /TN Go2RemoteViewer'` で起動できる構成。Windowsのagonoユーザーはログインを維持する（ロック可）。ノートPCからのSSH認証は別途必要。
 
 リポジトリ直下の `Start-Go2-Viewer.cmd` をダブルクリックするか、PowerShellで次を実行する。起動したウィンドウは閉じない。
 
@@ -47,7 +47,7 @@ PowerShell用の同じ操作も同梱している。ノートPC側ではそのPC
 
 ## 障害の切り分け
 
-1. サイト自体が開かない：ノートPCのTailscaleログイン、デスクトップの電源・スリープ・Windowsログインを確認する。ノートPCから `ssh agono@100.74.225.72 'schtasks.exe /Run /TN Go2RemoteViewer'` で起動する。デスクトップへのSSHも接続できない場合、Go2のSSHだけではPCを復旧できない。
+1. サイト自体が開かない：ノートPCのTailscaleログイン、デスクトップの電源・スリープ・Windowsログインを確認する。ノートPCから `ssh -p 2222 agono@100.74.225.72 'schtasks.exe /Run /TN Go2RemoteViewer'` で起動する。デスクトップへのSSHも接続できない場合、Go2のSSHだけではPCを復旧できない。
 2. サイトは開くが「Go2応答なし」：Go2の電源とTailscale接続を確認。SSHもタイムアウトならサービス再起動コマンドは届かない。Go2の電源・ネット接続が戻るまで待つ。
 3. SSHは通るが映像が出ない：`Status`、`Restart`、改善しなければ `Recover` の順で実行する。
 4. 遅い：転送品質は既定の「自動」または「省通信」。停止期限を伸ばして接続切れを隠さない。

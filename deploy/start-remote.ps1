@@ -3,6 +3,7 @@
 param(
     [ValidateSet('Start', 'Status')][string]$Action = 'Start',
     [string]$DesktopTarget = 'agono@100.74.225.72',
+    [ValidateRange(1,65535)][int]$DesktopPort = 2222,
     [string]$Go2Target = 'unitree@100.121.105.12',
     [string]$ViewerUrl = 'http://100.74.225.72:8091',
     [switch]$PrintCommand
@@ -19,7 +20,7 @@ $desktopCommand = if ($Action -eq 'Start') {
     'schtasks.exe /Run /TN Go2RemoteViewer'
 } else { 'schtasks.exe /Query /TN Go2RemoteViewer /FO LIST' }
 if ($PrintCommand) {
-    [pscustomobject]@{ Go2 = @($Go2Target, $go2Command); Desktop = @($DesktopTarget, $desktopCommand); Viewer = $ViewerUrl } | ConvertTo-Json -Depth 3
+    [pscustomobject]@{ Go2 = @($Go2Target, $go2Command); Desktop = @('-p', $DesktopPort, $DesktopTarget, $desktopCommand); Viewer = $ViewerUrl } | ConvertTo-Json -Depth 3
     exit 0
 }
 Get-Command ssh -ErrorAction Stop | Out-Null
@@ -31,7 +32,7 @@ if ($Action -eq 'Start') { $go2Options += '-t' }
 if ($LASTEXITCODE -ne 0) { Write-Warning 'Go2 SSH/service command failed.'; $failed = $true }
 # Still start the viewer if Go2 is offline; its existing supervisor waits for Go2.
 Write-Host "Desktop: $DesktopTarget"
-& ssh @options $DesktopTarget $desktopCommand
+& ssh @options -p $DesktopPort $DesktopTarget $desktopCommand
 if ($LASTEXITCODE -ne 0) { Write-Warning 'Desktop SSH/task command failed.'; $failed = $true }
 $ready = $false
 $attempts = if ($Action -eq 'Start') { 15 } else { 1 }
