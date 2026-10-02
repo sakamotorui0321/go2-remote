@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Go2 Remote</title><link rel="stylesheet" href="/style.css"></head>
 <body><main>
-<header><div class="brand"><span class="logo">G2</span><h1>Go2 Remote</h1><span class="badge" id="deployment">閲覧モード</span></div><div class="telemetry"><span id="app-status" role="status">● 接続確認中</span><span>電池 <b>未取得</b></span><span title="映像遅延ではなくAPIの往復時間">API応答 <b id="latency">—</b></span><span>通信量 <b id="bandwidth" title="表示データの本文受信量。通信全体の帯域ではありません">未計測</b></span></div></header>
+<header><div class="brand"><span class="logo">G2</span><h1>Go2 Remote</h1><span class="badge" id="deployment">閲覧モード</span></div><div class="telemetry"><a href="/architecture" target="_blank" rel="noopener" style="color:#99e1cf;text-decoration:none;white-space:nowrap" aria-label="構成図を別画面で開く">構成図 ↗</a><span id="app-status" role="status">● 接続確認中</span><span>電池 <b>未取得</b></span><span title="映像遅延ではなくAPIの往復時間">API応答 <b id="latency">—</b></span><span>通信量 <b id="bandwidth" title="表示データの本文受信量。通信全体の帯域ではありません">未計測</b></span></div></header>
 <section class="viewer" id="viewer" aria-label="センサー表示">
 <div class="view-heading"><span id="source-title">本体 / 正面カメラ</span><span class="sub-badge" id="feed-state">未接続</span></div>
 <div class="canvas"><canvas id="cloud" aria-label="LiDAR 3D点群。ドラッグで回転、ホイールで拡大" hidden></canvas><img id="stream" alt="選択したセンサーの映像" hidden><div id="placeholder"><div class="reticle">＋</div><h2 id="empty-title">正面カメラ</h2><p id="empty-description">「映像に接続」で配信を表示します。</p></div></div>

@@ -54,7 +54,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(data['stream_origin'], 'http://127.0.0.1:8086')
 
     def test_static_files_and_no_path_traversal(self):
-        for path in ('/', '/app.js', '/style.css', '/cloud.js', '/receiver.js'):
+        for path in ('/', '/architecture', '/app.js', '/style.css', '/cloud.js', '/receiver.js'):
             with self.client.open(self.base + path) as response:
                 self.assertEqual(response.status, 200)
         with self.assertRaises(urllib.error.HTTPError) as result:

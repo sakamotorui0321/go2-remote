@@ -90,6 +90,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\install-desktop
 
 ## 画面の使い方
 
+- 右上の「構成図 ↗」から接続のしくみを別タブで開けます（`/architecture`）。Go2 → デスクトップ → ノートPCの映像・点群の流れと、逆方向の操作指令を切り替えて表示します。説明用の図で、実際の通信状態の監視や機体操作は行いません。
+
 - 中央に選択した映像を1つ表示。右上の「本体／外付け」で切り替えます。パネルは折りたためます。
 - 本体の正面カメラは8080番の `/stream`、RealSense RGBとDepthは8086番の `/color` と `/depth` を使います。RGBは既存の検出枠付き、Depthは疑似カラーです。
 - 外付け欄のL2は `/unilidar/cloud` を3D点群として表示します。ドラッグで回転、ホイールで拡大。機器の取付位置は未確認で、センサー座標系の表示です。本体候補 `/utlidar/cloud_deskewed` は受信待ちと表示します。補助表示の3DはRealSense由来の描画映像です。

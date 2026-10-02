@@ -144,6 +144,7 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None):
                 self.send_json(200, result)
                 return
             files = {'/': ('index.html', 'text/html; charset=utf-8'),
+                     '/architecture': ('architecture.html', 'text/html; charset=utf-8'),
                      '/control.js': ('control.js', 'text/javascript; charset=utf-8'),
                      '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
                      '/style.css': ('style.css', 'text/css; charset=utf-8'),
