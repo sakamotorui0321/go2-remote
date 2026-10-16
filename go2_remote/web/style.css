@@ -35,3 +35,5 @@
   #terminal-log{height:82px}
   main>footer{flex-shrink:0;padding:2px 4px}
 }
+
+.recording-panel{padding:18px;margin:14px 0;border:1px solid #354751;border-radius:12px}.recording-panel h2{font-size:16px}.recording-panel p{font-size:13px;color:#aabac4}.recording-panel label{display:inline-block;margin:5px 12px 5px 0}.recording-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}

@@ -9,3 +9,11 @@ go2-reference-*/
 *.log
 artifacts/
 models/
+
+# Generated transfer bundles and recording files
+delivery/*.zip
+delivery/Go2-Remote-PC/source/
+delivery/Go2-Remote-PC/downloads/
+delivery/Go2-Remote-PC/MANIFEST.json
+*.db3
+*.mjpeg

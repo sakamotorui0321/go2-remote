@@ -1,0 +1,12 @@
+﻿GO2 別PC接続パッケージ Windows版
+
+まず Guide.html をブラウザで開いてください。
+編集用資料は Guide.docx です。
+
+1 TailscaleとOpenSSHを用意
+2 GO2へのアクセスを許可
+3 01-Setup.cmd で新しいSSH鍵を登録
+4 02-Connect.cmd で画面を開く
+5 03-Download.cmd で停止済みの記録をコピー
+
+秘密鍵・パスワードは同梱していません。sourceはサーバー側コードの控えで、通常の接続時に実行する必要はありません。

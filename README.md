@@ -1,8 +1,10 @@
 # Go2 Remote
 
+**2026-10-16：GO2への直接接続、動画録画、ROS 2 bag記録と隔離再生を追加し、実機で確認しました。** [更新・接続・保存形式の手順](docs/direct-recording.md)。後日の更新は `deploy/update-go2.ps1`、直接接続は `Start-Go2-Direct.cmd`。以下のデスクトップ経由の手順も引き続き利用できます。
+
 Go2搭載PCに配置する遠隔閲覧アプリです。既存の前面カメラとRealSenseの配信を、1つの大きな画面で切り替えて表示します。Python 3.8以降の標準ライブラリだけで起動できます。
 
-**2026年10月1日夜：長押しの前後・横移動・旋回を実装し、ユーザーが動作を確認済みです。** 現在のGo2配置先は `/home/unitree/go2-hold-4c0ee6a`、systemdで自動起動します。実機操作モードでも、起動・再接続だけでは移動しません。本体LiDARは後回しにしています。
+**2026年10月1日夜：長押しの前後・横移動・旋回を実装し、ユーザーが動作を確認済みです。** 当時のGo2配置先は `/home/unitree/go2-hold-4c0ee6a`、systemdで自動起動します。実機操作モードでも、起動・再接続だけでは移動しません。本体LiDARは後回しにしています。
 
 - [外出前の起動・ノートPCからの遠隔復旧](docs/remote-recovery.md)
 - [映像通信量削減・遅延の測定結果と限界](docs/video-optimization.md)
@@ -282,3 +284,21 @@ bash deploy/run-sensors.sh
 ```
 
 稼働中のプロセスIDは配置先の `viewer.pid`、ログは `viewer.log` にあります。停止前にPIDの実行コマンドと作業ディレクトリを確認してください。旧版は `~/go2-remote` と `~/go2-remote-ui-9c30b5f` に残しています。新アプリを終了して旧ディレクトリで `python3 -m go2_remote` を起動すれば戻せます。旧版を使う場合は8080/8086番のSSH転送も必要です。
+
+## 別PCから使う
+
+Windows用の初期設定・自動再接続・記録ダウンロードは [配布用クライアント](delivery/Go2-Remote-PC/) にあります。[ブラウザ用手順書](delivery/Go2-Remote-PC/Guide.html)／[Word手順書](delivery/Go2-Remote-PC/Guide.docx) を参照してください。秘密鍵・パスワードは含めません。別PCのTailscaleアクセス許可とSSH鍵登録が必要です。
+
+Macでも、SSH接続ができれば次のトンネル経由で同じ画面を使えます。Windowsのcmd／PowerShell起動ファイルはMac用ではありません。
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -L 127.0.0.1:8090:127.0.0.1:8090 unitree@100.121.105.12
+```
+
+実行したまま `http://127.0.0.1:8090/` を開きます。Mac側にPythonやROS、Webサーバーは不要です。この単独コマンドは自動再接続しないため、切断時は実行し直します。
+
+## 記録と検証
+
+[動画録画](docs/direct-recording.md)／[ROS 2 bagの記録と再生](docs/rosbag.md)。PCのSSHが切れてもGO2本体で記録が続きます。GO2の再起動・サービス更新では停止するため、バッテリー交換前に記録を停止してください。bag再生はdomain 77・localhost限定で、ライブ操作やライブ画面とは独立しています。
+
+2026-10-16の配置先は `/home/unitree/go2-direct-20261016-120835-6e385d07`。稼働中の配置先は `systemctl show go2-remote.service -p WorkingDirectory --value` で確認できます。全対象bagの再生で発生した異常終了への対応として、再生側はFast DDSを使っています。保存データは読み出し確認済みですが、再生受信側には一部取りこぼしがあり、全件一致を保証していません。

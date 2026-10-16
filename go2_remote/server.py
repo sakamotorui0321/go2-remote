@@ -37,7 +37,7 @@ def load_config(path=None):
     return config
 
 
-def handler_for(config, sensors=None, desktop=None, control=None, frames=None):
+def handler_for(config, sensors=None, desktop=None, control=None, frames=None, recorder=None, bags=None):
     if sensors is not None and desktop is not None:
         raise ValueError('Choose either local sensors or desktop upstream')
     backend = desktop if desktop is not None else sensors
@@ -75,6 +75,12 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None):
         def do_GET(self):
             path = urlsplit(self.path).path
             query = parse_qs(urlsplit(self.path).query)
+            if path == '/api/bags':
+                self.send_json(200, bags.status() if bags else {'available': False})
+                return
+            if path == '/api/recording':
+                self.send_json(200, recorder.status() if recorder else {'available': False})
+                return
             if path == '/api/cloud':
                 source = query.get('source', ['external-lidar'])[0]
                 try:
@@ -145,6 +151,8 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None):
                 return
             files = {'/': ('index.html', 'text/html; charset=utf-8'),
                      '/architecture': ('architecture.html', 'text/html; charset=utf-8'),
+                     '/recording.js': ('recording.js', 'text/javascript; charset=utf-8'),
+                     '/bags.js': ('bags.js', 'text/javascript; charset=utf-8'),
                      '/control.js': ('control.js', 'text/javascript; charset=utf-8'),
                      '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
                      '/style.css': ('style.css', 'text/css; charset=utf-8'),
@@ -158,10 +166,15 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None):
             self.send_bytes(200, (WEB / name).read_bytes(), kind)
 
         def do_POST(self):
-            if control is None:
+            recording = self.path in ('/api/recording', '/api/bags')
+            manager = bags if self.path == '/api/bags' else recorder
+            if recording and manager is None:
+                self.send_json(503, {'error': 'recording_requires_go2_direct_connection'})
+                return
+            if not recording and control is None:
                 self.send_json(403, {'error': 'control_disabled'})
                 return
-            if self.path != '/api/control':
+            if self.path not in ('/api/control', '/api/recording', '/api/bags'):
                 self.send_json(404, {'error': 'not_found'})
                 return
             # Cross-origin forms/fetch cannot send commands, including on the tailnet.
@@ -185,7 +198,7 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None):
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data, dict):
                     raise ValueError('invalid_command')
-                self.send_json(200, control.command(data))
+                self.send_json(200, (manager if recording else control).command(data))
             except (ValueError, TypeError) as exc:
                 self.send_json(409, {'error': str(exc)})
             except (OSError, RuntimeError):
@@ -210,6 +223,7 @@ def main():
     parser.add_argument('--rgbd-upstream', help='Optional raw RGB-D exporter over a separate loopback SSH forward')
     parser.add_argument('--flower-weights', help='Local YOLO tomato flower weights for RGB-D processing')
     parser.add_argument('--detector-device', default='cpu', help='Explicit Ultralytics device (default: cpu)')
+    parser.add_argument('--recording-dir', default='~/go2-recordings', help='Robot-local recording directory (sensor mode only)')
     args = parser.parse_args()
     config = load_config(args.config)
     if args.port is not None:
@@ -254,6 +268,11 @@ def main():
         Server = ThreadingHTTPServer
     sensors = SensorBridge(enabled=True) if args.sensors else None
     frames = LatestFrames() if args.sensors else None
+    from .recording import Recorder
+    from .rosbag import BagManager
+    bags = BagManager(args.recording_dir) if args.sensors else None
+    recording_frames = LatestFrames() if args.sensors else None
+    recorder = Recorder(args.recording_dir, recording_frames, sensors) if args.sensors else None
     control = output = None
     if args.control:
         from .control import MotionLease, ControlRelay, RosVelocity
@@ -262,7 +281,7 @@ def main():
         else:
             output = RosVelocity() if args.control == 'live' else None
             control = MotionLease(output or (lambda velocity: None), mode=args.control)
-    with Server((config['bind'], config['port']), handler_for(config, sensors, desktop, control, frames)) as server:
+    with Server((config['bind'], config['port']), handler_for(config, sensors, desktop, control, frames, recorder, bags)) as server:
         print('Go2 viewer: http://%s:%s (%s)' %
               (config['bind'], config['port'], 'control relay' if desktop and control else args.control or 'read-only'), flush=True)
         try:
@@ -270,6 +289,11 @@ def main():
         except KeyboardInterrupt:
             pass
         finally:
+            if bags:
+                bags.close()
+            if recorder:
+                recorder.close()
+                recording_frames.close()
             if frames:
                 frames.close()
             if control:

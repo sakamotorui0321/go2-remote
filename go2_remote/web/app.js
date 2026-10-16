@@ -134,6 +134,7 @@ async function init() {
   try {
     const response = await fetch('/api/config'); if (!response.ok) throw new Error(); config = await response.json();
     $('quality').disabled = !config.sensor_bridge;
+    if (config.deployment === 'go2') $('deployment').textContent = 'GO2直接配信';
     if (config.deployment === 'desktop') {
       $('deployment').textContent = 'デスクトップ配信';
       $('quality').title = 'Go2側で圧縮して転送します。自動は省通信画質で、通信の応答に合わせてFPSを調整します。';

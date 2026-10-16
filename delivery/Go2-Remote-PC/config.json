@@ -1,0 +1,6 @@
+{
+  "Host": "100.121.105.12",
+  "User": "unitree",
+  "LocalPort": 8090,
+  "KeyName": "go2_remote_pc_ed25519"
+}

@@ -1,0 +1,107 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>GO2 別PC接続と録画の手順</title><style>body{font-family:"Yu Gothic",sans-serif;line-height:1.8;max-width:900px;margin:40px auto;padding:0 24px;color:#17232c}section{margin-bottom:60px}h1{font-size:26px}h2{font-size:18px;margin-top:26px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 Consolas,monospace;background:#f3f5f7;padding:16px}p{overflow-wrap:anywhere}@media print{section{break-before:page}section:first-child{break-before:auto}}</style><section><h1>GO2 別PC接続と録画の手順</h1>
+<p>対象はWindows 10／11の別PCと、現在設定済みのGO2です。別PCから映像表示、長押しによる遠隔操作、動画録画、ROS 2 bag記録を使う手順をまとめました。作成日 2026年10月16日。</p>
+<h2>最初に知っておくこと</h2>
+<p>録画処理と操作用サーバーはGO2本体で動きます。別PCにはTailscaleとOpenSSHクライアント、ブラウザがあればよく、通常の操作のためにPython・ROS・Codex・配信専用デスクトップを入れる必要はありません。</p>
+<p>別PC → Tailscale → SSHトンネル → GO2のプログラム、という接続です。PCとGO2が同じWi-Fiでなくても、双方がインターネットにつながり、GO2へのTailscaleアクセスが許可されていれば接続できます。</p>
+<h2>使い始める順番</h2>
+<p>1　ZIPを別PCへコピーし、右クリックから「すべて展開」します。ZIPの中から直接実行しないでください。</p>
+<p>2　TailscaleとOpenSSHを用意し、GO2へのアクセスを許可します。手順は2ページ。</p>
+<p>3　01-Setup.cmdで別PC専用のSSH鍵を作り、GO2へ登録します。手順は3ページ。</p>
+<p>4　02-Connect.cmdを起動します。接続が整うとブラウザが開きます。</p>
+<p>5　映像を確認してから操作・録画を開始します。終了時は記録を停止し、必要なデータをコピーします。</p>
+<h2>パッケージの内容</h2>
+<p>01-Setup.cmd：初回設定　／　02-Connect.cmd：画面を開いて接続維持　／　03-Download.cmd：停止済み記録のコピー</p>
+<p>config.json：接続先とPC側ポート　／　robot_known_hosts：GO2の公開ホスト鍵　／　source：GO2側プログラムと既存資料の控え</p>
+<p>Guide.docxは編集用、Guide.htmlはブラウザで読む資料です。この配布物にはログインパスワード・Wi-Fiパスワード・SSH秘密鍵・録画データを含めていません。</p>
+</section><section><h1>1 別PCの準備とネットワーク</h1>
+<h2>Tailscaleを用意する</h2>
+<p>Tailscale公式サイトからWindows版をインストールしてログインします。GO2へのアクセスがある自分のアカウントを使うか、GO2の管理者に端末共有または適切なネットワーク参加を依頼してください。アカウントのパスワードを他の利用者と共有する必要はありません。</p>
+<p>別のアカウントから使う場合は、管理者による共有と利用者による招待の受諾が必要です。Tailscaleのアクセス許可と、UbuntuのSSH認証は別々です。共有が済んでもSSH鍵の登録は必要です。</p>
+<pre>tailscale status
+Test-NetConnection 100.121.105.12 -Port 22</pre>
+<p>PowerShellで実行し、GO2が表示されることとTcpTestSucceededがTrueになることを確認します。tailscaleコマンドが見つからない場合はPowerShellを開き直すか、Tailscaleアプリの端末一覧を確認してください。</p>
+<h2>OpenSSHクライアントを用意する</h2>
+<pre>ssh -V</pre>
+<p>バージョンが出れば準備済みです。見つからない場合はWindowsの「オプション機能」でOpenSSH クライアントを追加します。サーバー機能を別PCへ入れる必要はありません。管理者PowerShellでは次の方法でも追加できます。</p>
+<pre>Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0</pre>
+<h2>GO2側の準備</h2>
+<p>GO2の電源を入れ、Wi-FiとTailscaleが接続するまで待ちます。今回の機体は内部LAN設定待ちにより、画面用プログラムの起動に約4分かかった実績があります。Wi-Fiが変わる場合はGO2のUbuntu側でそのWi-Fiを設定します。</p>
+<p>機体の設置場所で人・障害物・段差を確認し、実機をすぐ停止できる担当者を配置してください。操作を担当するPCは同時に1台にします。</p>
+</section><section><h1>2 SSH鍵の初回登録</h1>
+<p>01-Setup.cmdをダブルクリックします。通常のユーザー権限で実行します。新しい鍵は別PCのユーザーフォルダーに作られ、既存の同名鍵は上書きしません。</p>
+<pre>%USERPROFILE%\.ssh\go2_remote_pc_ed25519
+%USERPROFILE%\.ssh\go2_remote_pc_ed25519.pub</pre>
+<p>パスフレーズを設定するか聞かれます。設定した場合は、後述のssh-agentへ読み込んでから接続してください。空欄にした鍵はファイルを持つ人が利用できるため、PCのユーザーアカウントとファイルを適切に管理します。</p>
+<p>続いてUbuntuのunitreeユーザーのログインパスワードを入力します。入力中の文字は表示されません。Wi-Fiパスワードとは異なります。公開鍵が登録され、「SSH key OK」が出れば完了です。</p>
+<h2>パスフレーズ付きの鍵を使う場合</h2>
+<p>初回のみ、管理者PowerShellでssh-agentを有効にします。</p>
+<pre>Set-Service ssh-agent -StartupType Automatic
+Start-Service ssh-agent</pre>
+<p>その後、通常のPowerShellで鍵を読み込みます。</p>
+<pre>ssh-add &quot;$env:USERPROFILE\.ssh\go2_remote_pc_ed25519&quot;</pre>
+<p>02-Connect.cmdはパスワード入力なしで再接続するため、この読み込みが必要です。認証エラー時はssh-add -lで登録状態を確認します。</p>
+<h2>パスワードが分からない場合</h2>
+<p>管理者に「.pub」で終わる公開鍵だけを渡し、GO2の/home/unitree/.ssh/authorized_keysへ追加してもらいます。拡張子のない秘密鍵は渡さないでください。管理者登録後は02-Connect.cmdへ進めます。</p>
+<h2>接続先の本人確認</h2>
+<p>同梱の公開ホスト鍵で、この機体に接続することを確認します。2026年10月16日までに利用した既知の鍵の指紋は次のとおりです。</p>
+<pre>SHA256:qScQ/8sSNf0zkmODUt2eShGfBReCA8+jnLeadbSbaUA</pre>
+<p>ホスト鍵の不一致は自動で無視しません。OSの再インストールなどで変わった場合は、管理者が機体側で指紋を確認してrobot_known_hostsを更新します。</p>
+</section><section><h1>3 毎回の接続と操作</h1>
+<p>GO2の電源を入れて起動を待ち、別PCで02-Connect.cmdをダブルクリックします。「CONNECTED」が表示されるとブラウザが開きます。接続ウィンドウは開いたままにします。</p>
+<pre>http://127.0.0.1:8090/</pre>
+<p>このURLは「操作する別PC自身」のSSHトンネル入口です。別の人にURLだけを送っても接続できません。各PCでパッケージの設定と接続が必要です。</p>
+<h2>映像と機体の状態を確認する</h2>
+<p>本体カメラ・RealSense RGB・Depthを切り替え、画像が更新されることを確認します。外付けLiDARは選択後に点群が届くまで少し待ちます。GO2へ接続できても、各センサーの更新まで保証されるわけではありません。</p>
+<h2>動かすとき</h2>
+<p>「操作を有効にする」を押し、方向ボタンを長押しします。離すと停止要求を送ります。停止ボタンまたはEscでも停止要求を送れます。現在の設定は前後左右0.15 m/s、旋回0.30 rad/sです。</p>
+<p>通信断や遅延では操作が失効し、再接続後に操作を有効にし直します。通信断を録画停止の条件にはしていません。画面の停止要求とは別に、現地ですぐ実機を止められる手段を用意してください。</p>
+<h2>再起動や通信断のとき</h2>
+<p>起動ファイルはSSHが切れたら5秒待って再接続を試します。通信の断を検知するまで約30秒、接続試行に最大8秒程度かかる場合があります。GO2のWi-Fi・Tailscale・プログラムが起動すると再び使えます。必要ならブラウザを再読み込みします。</p>
+<p>PCのスリープ・シャットダウン中は再接続処理も動きません。再開時は02-Connect.cmdを起動し直してください。終了するときは接続ウィンドウでCtrl+Cを押します。</p>
+<h2>ポートが使用中の場合</h2>
+<p>config.jsonのLocalPortを8092などに変更して再実行します。その場合の画面はhttp://127.0.0.1:8092/です。Hostは通常100.121.105.12のまま使います。</p>
+</section><section><h1>4 動画とROS 2 bagを記録する</h1>
+<h2>動画録画</h2>
+<p>「GO2本体に録画」で保存対象を選び、「録画開始」を押します。本体・RGB／YOLO・疑似カラーDepth・外付けLiDARが対象です。「録画停止」で終了し、「新しい録画を開始」で別の日時の記録を作ります。</p>
+<p>動画は最大4fpsのMJPEGと時刻ログです。RGBは上流のYOLO描画を含み、Depthは疑似カラーです。数値深度やYOLO検出座標そのものは入りません。点群JSONLは最大6,000点・最大4Hzです。</p>
+<h2>ROS 2 bag記録</h2>
+<p>「ROS 2 bagで記録・検証」でトピックを選び、「bag記録開始」を押します。「記録／再生停止」でファイルを確定します。動画録画とは別のボタンなので、両方必要なら両方を開始し、両方を停止してください。</p>
+<p>選択肢は外付け点群・IMU・姿勢・TF・TF Static・本体カメラ・本体LiDARです。未配信のトピックは選択しても記録されません。記録後に「件数・内容を確認」で実際の件数を確認してください。</p>
+<p>/unilidar/cloud　／　/unilidar/imu　／　/sportmodestate　／　/tf　／　/tf_static　／　/camera/image/raw　／　/utlidar/cloud　／　/utlidar/cloud_deskewed</p>
+<h2>切断中と終了時の動作</h2>
+<p>ブラウザを閉じたりPCとのSSHが切れたりしても、GO2本体の記録は継続します。再接続後に状態を確認してください。GO2の電源断・再起動・サービス更新・容量不足・保存エラーでは停止します。再起動後に自動記録はしません。</p>
+<p>バッテリー交換前に両方の記録を停止し、「停止済み」を確認します。空き容量1GiB未満では記録を停止します。bagは512MiBごとに分割されるため、分割ファイルとmetadata.yamlをまとめて保持してください。</p>
+<p>実測例では約55秒で動画等48MiB、bag約799MiBでした。被写体・トピック・レートにより変わります。長時間収録前には空き容量と負荷を確認してください。保存日時のIDはUTCで、日本時間から9時間を引いた表記です。</p>
+</section><section><h1>5 記録のコピーと再生検証</h1>
+<h2>別PCへコピーする</h2>
+<p>画面で記録を停止してから03-Download.cmdを実行します。種類にvideoまたはbagを入力し、画面に表示された記録IDを入力します。展開フォルダー内のdownloadsへコピーされ、GO2側の原本は削除しません。空き容量を確保してください。</p>
+<p>保存先：動画は/home/unitree/go2-recordings/記録ID、bagはその配下のrosbags/bag記録IDです。コピーが失敗した場合は不完全なファイルが残るため、再接続後にコピーをやり直します。</p>
+<h2>画面からbagを再生する</h2>
+<p>保存済みbagを選び、件数を確認してから再生速度を選び「検証用に再生」を押します。再生はGO2内のdomain 77・localhost限定の検証用領域へ配信され、実機操作へは流しません。上のライブ画面が録画映像に切り替わる機能ではありません。</p>
+<p>GO2のUbuntu端末で、下記の準備後に検証用ツールを起動します。別PCから通常のWeb操作をするだけなら、この作業は不要です。</p>
+<pre>cd &quot;$(systemctl show go2-remote.service -p WorkingDirectory --value)&quot;
+source /opt/ros/foxy/setup.bash
+source /home/unitree/autonomy_stack_go2/install/setup.bash
+python3 -m go2_remote.bag_review ros2 topic echo /unilidar/imu --qos-reliability best_effort</pre>
+<p>RVizをインストール済みのGO2画面では、最後の行を次に置き換えます。PointCloud2に/unilidar/cloudを指定し、ReliabilityをBest Effort、Fixed Frameをデータのheader.frame_idに合わせます。</p>
+<pre>python3 -m go2_remote.bag_review rviz2</pre>
+<p>別PC上でROS解析を行う場合は、別途ROS 2対応Linux環境とメッセージ型（unitree_go等）が必要です。このパッケージはWindowsへのROS／RViz導入を自動化しません。</p>
+<p>再生プロセスは正常終了を確認していますが、受信側の全件一致は保証していません。精密解析では保存bagの件数と受信件数を比較します。本体LiDARは未受信の実績があり、TF Staticも存在しない場合があります。</p>
+</section><section><h1>6 トラブル対応と確認範囲</h1>
+<h2>接続できないとき</h2>
+<p>SSH timeout：GO2の電源・Wi-Fi・Tailscale共有・アクセス許可を確認します。電源投入直後は約4分待ちます。管理者にTailscale上でGO2が見えるか確認してもらってください。</p>
+<p>Permission denied：公開鍵の登録、unitreeユーザー、ssh-agentへの鍵登録を確認します。接続先のパスワードや秘密鍵を配布物へ書き込まないでください。</p>
+<p>Host key verification failed：同梱鍵と機体の鍵が一致していません。管理者が実機で確認するまで無視しないでください。</p>
+<p>CONNECTEDが出ない／画面が開かない：起動用ウィンドウを確認します。診断ログは%LOCALAPPDATA%\Go2RemotePCです。SSHだけ通る場合はGO2のプログラム起動待ちや停止の可能性があります。</p>
+<p>画面は開くが映像がない：センサーのUSB接続とサービスを確認します。今回の機体ではUSBコントローラー停止から、再起動で復帰した事例があります。</p>
+<h2>管理者が調べるコマンド</h2>
+<p>下記はUbuntu側の端末で実行する確認用です。source配下の更新スクリプトは通常の別PC接続には不要です。サーバー更新は管理者が録画停止後に行ってください。</p>
+<pre>systemctl status go2-remote.service --no-pager
+systemctl status go2-camera go2-mjpeg go2-l2 go2-map --no-pager
+df -h /home/unitree/go2-recordings</pre>
+<h2>検証済みの内容と残る確認</h2>
+<p>既存PCで映像・操作画面・記録APIを確認済み。SSHを約47秒切断しても記録が継続しました。走行録画では3映像各466フレームを全件読み出し、bagの記録・隔離再生を確認しました。再生側には一部取りこぼしがあります。</p>
+<p>別PC専用ランチャーはWindows PowerShell 5.1で構文と接続引数を検証しました。実際の別PCでの新規鍵登録とネットワーク越しの初回接続は未実施です。配布物作成時はGO2がSSHに応答しなかったため、追加の実機試験はしていません。</p>
+<h2>公式の導入資料</h2>
+<p>Tailscale Windows版：https://tailscale.com/docs/install/windows<br>端末共有：https://tailscale.com/docs/features/sharing<br>OpenSSH：https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse</p>
+</section></html>

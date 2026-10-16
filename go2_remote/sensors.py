@@ -40,6 +40,7 @@ class SensorBridge:
         self.wanted = None
         self.requested_at = 0
         self.clouds = {}
+        self.requests = {}
         self.thread = None
         self.closed = threading.Event()
         if enabled:
@@ -50,6 +51,7 @@ class SensorBridge:
         now = time.monotonic()
         with self.lock:
             self.wanted, self.requested_at = source, now
+            self.requests[source] = now
             data = self.clouds.get(source)
             base = {'source': source, 'topic': TOPICS[source], 'bridge_enabled': self.enabled,
                     'error': self.error, 'age_seconds': None, 'points': [], 'state': 'waiting'}
@@ -90,7 +92,7 @@ class SensorBridge:
                     poses.add(received, received, message.position, [q[1],q[2],q[3],q[0]])
                 except ValueError:
                     pass
-            active = None
+            active = set()
             def callback(message, source, topic):
                 now = time.monotonic()
                 with self.lock:
@@ -120,21 +122,23 @@ class SensorBridge:
                         self.error = 'PointCloud2 decode: ' + str(exc)
             while not self.closed.is_set():
                 with self.lock:
-                    wanted = self.wanted if time.monotonic() - self.requested_at < 3 else None
+                    wanted = {source for source, stamp in self.requests.items()
+                              if time.monotonic() - stamp < 3}
                 if wanted != active:
                     for subscription in subscriptions:
                         node.destroy_subscription(subscription)
                     subscriptions = []
                     active = wanted
                     if active:
-                        if active == 'external-lidar':
+                        if 'external-lidar' in active:
                             subscriptions.append(node.create_subscription(SportModeState, '/sportmodestate',
                                                                           odometry, qos_profile_sensor_data))
-                        topics = BODY_TOPICS if active == 'body-lidar' else (TOPICS[active],)
-                        for topic in topics:
-                            subscriptions.append(node.create_subscription(PointCloud2, topic,
-                                lambda message, source=active, topic=topic: callback(message, source, topic),
-                                qos_profile_sensor_data))
+                        for source in active:
+                            topics = BODY_TOPICS if source == 'body-lidar' else (TOPICS[source],)
+                            for topic in topics:
+                                subscriptions.append(node.create_subscription(PointCloud2, topic,
+                                    lambda message, source=source, topic=topic: callback(message, source, topic),
+                                    qos_profile_sensor_data))
                 executor.spin_once(timeout_sec=0.1)
         except Exception as exc:
             with self.lock:
