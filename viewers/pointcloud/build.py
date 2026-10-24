@@ -10,6 +10,33 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 
 
+def write_hosted_assets(output, assets, chunk_size=8 * 1024 * 1024):
+    """Bound individual hosting assets without changing decoded sensor data."""
+    parts = {}
+    for ref, raw in assets.items():
+        if len(raw) <= chunk_size:
+            (output / ref).write_bytes(raw)
+            continue
+        parts[ref] = []
+        for index, start in enumerate(range(0, len(raw), chunk_size)):
+            name = ref + f'.part{index:03d}'
+            (output / name).write_bytes(raw[start:start + chunk_size])
+            parts[ref].append(name)
+    app = output / 'app.js'
+    source = app.read_text(encoding='utf-8').replace('fetch(', 'assetFetch(')
+    loader = 'const assetParts=' + json.dumps(parts) + ';\n'
+    loader += '''async function assetFetch(url){
+ if(!assetParts[url])return fetch(url);
+ const buffers=[];
+ for(const part of assetParts[url]){const response=await fetch(part);if(!response.ok)throw new Error('データの取得失敗：'+part);buffers.push(await response.arrayBuffer());}
+ return new Response(new Blob(buffers));
+}
+'''
+    app.write_text(loader + source, encoding='utf-8')
+    html = output / 'index.html'
+    html.write_text(html.read_text(encoding='utf-8').replace(' このPC内で表示', ' 公開ビューアー'), encoding='utf-8')
+
+
 def public_metadata(value):
     if isinstance(value, dict):
         return {k: public_metadata(v) for k, v in value.items() if k != 'source'}
@@ -56,11 +83,14 @@ def build(data_dir, output, mode='portable'):
     # Never overwrite a previous delivery or an input dataset.
     output.mkdir(parents=True, exist_ok=False)
     web = ROOT / 'web'
-    if mode == 'web':
+    if mode in ('web', 'hosted'):
         shutil.copytree(web, output, dirs_exist_ok=True, ignore=shutil.ignore_patterns('data'))
         (output / 'data').mkdir()
-        for ref, raw in assets.items():
-            (output / ref).write_bytes(raw)
+        if mode == 'hosted':
+            write_hosted_assets(output, assets)
+        else:
+            for ref, raw in assets.items():
+                (output / ref).write_bytes(raw)
         return
     (output / 'assets').mkdir()
     mapping = {}
@@ -98,7 +128,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data-dir', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path, help='New directory; existing paths are rejected')
-    parser.add_argument('--mode', choices=['portable', 'web'], default='portable')
+    parser.add_argument('--mode', choices=['portable', 'web', 'hosted'], default='portable')
     parser.add_argument('--zip', action='store_true', help='Also create output-directory-name.zip')
     args = parser.parse_args()
     archive = args.output.with_name(args.output.name + '.zip')

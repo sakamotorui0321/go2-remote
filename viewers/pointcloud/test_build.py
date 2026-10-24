@@ -5,7 +5,7 @@ import struct
 import tempfile
 import unittest
 
-from build import build, read_assets
+from build import build, read_assets, write_hosted_assets
 
 
 class BuildTests(unittest.TestCase):
@@ -44,6 +44,19 @@ class BuildTests(unittest.TestCase):
         build(self.data, out, 'web')
         self.assertTrue((out / 'index.html').exists())
         self.assertEqual((out / 'data/run3.bin').read_bytes(), (self.data / 'run3.bin').read_bytes())
+
+    def test_hosted_chunk_roundtrip(self):
+        out = self.root / 'hosted'
+        (out / 'data').mkdir(parents=True)
+        (out / 'app.js').write_text("fetch('data/run3.bin')")
+        (out / 'index.html').write_text(' このPC内で表示', encoding='utf-8')
+        raw = bytes(range(31))
+        write_hosted_assets(out, {'data/run3.bin': raw}, chunk_size=8)
+        files = sorted((out / 'data').glob('run3.bin.part*'))
+        self.assertEqual(b''.join(f.read_bytes() for f in files), raw)
+        self.assertTrue(all(f.stat().st_size <= 8 for f in files))
+        self.assertFalse((out / 'data/run3.bin').exists())
+        self.assertIn('assetFetch(', (out / 'app.js').read_text(encoding='utf-8'))
 
     def test_reject_bad_size_before_writing_output(self):
         (self.data / 'run3.bin').write_bytes(b'bad')
