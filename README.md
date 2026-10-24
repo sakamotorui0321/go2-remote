@@ -1,5 +1,7 @@
 # Go2 Remote
 
+- [保存済み点群・RGBの同期ビューアーとオフライン配布](viewers/pointcloud/README.md)
+
 **2026-10-16：GO2への直接接続、動画録画、ROS 2 bag記録と隔離再生を追加し、実機で確認しました。** [更新・接続・保存形式の手順](docs/direct-recording.md)。後日の更新は `deploy/update-go2.ps1`、直接接続は `Start-Go2-Direct.cmd`。以下のデスクトップ経由の手順も引き続き利用できます。
 
 Go2搭載PCに配置する遠隔閲覧アプリです。既存の前面カメラとRealSenseの配信を、1つの大きな画面で切り替えて表示します。Python 3.8以降の標準ライブラリだけで起動できます。
