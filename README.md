@@ -305,3 +305,16 @@ ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCount
 [動画録画](docs/direct-recording.md)／[ROS 2 bagの記録と再生](docs/rosbag.md)。PCのSSHが切れてもGO2本体で記録が続きます。GO2の再起動・サービス更新では停止するため、バッテリー交換前に記録を停止してください。bag再生はdomain 77・localhost限定で、ライブ操作やライブ画面とは独立しています。
 
 2026-10-16の配置先は `/home/unitree/go2-direct-20261016-120835-6e385d07`。稼働中の配置先は `systemctl show go2-remote.service -p WorkingDirectory --value` で確認できます。全対象bagの再生で発生した異常終了への対応として、再生側はFast DDSを使っています。保存データは読み出し確認済みですが、再生受信側には一部取りこぼしがあり、全件一致を保証していません。
+
+## 次の測定を公開ビューアーへ追加する
+
+1. Go2直接接続画面で「録画開始」と「bag記録開始」を押します。5つの映像・点群ソースと8つのセンサー系ROSトピックが初期選択されます。各ソースの件数を確認し、終了時に両方を停止します。
+2. 確定した録画と同時収録のbagを、PCの実験フォルダの `raw/録画ID/` と `raw/rosbags/bag-ID/` にコピーします。録画・bagは独立したIDのため、組み合わせを実験記録に残してください。
+3. このリポジトリから次を実行します。出力先は公開用リポジトリ内の新しい測定フォルダです。
+
+```sh
+python3 viewers/pointcloud/import_recording.py "/path/to/実験/raw/録画ID" "../go2-experiment-viewer/measurements/2026-11-03_103000_畝A" --title "畝A・午前の走行" --bag "/path/to/実験/raw/rosbags/bag-ID"
+python3 ../go2-experiment-viewer/scripts/catalog.py
+```
+
+RealSense RGBと姿勢付き外付けLiDARを使用します。姿勢なしのスキャンは除外し、取付概測値（前20 cm・上11 cm、回転0）で推定座標へ変換、2 cmボクセルごとに最初の点を表示します。RGBは保存時刻、点群は受信時刻で対応付けます。bag指定時はトピック別件数も表示します。表示用データだけが公開対象です。公開前に一覧・映像・点群をローカルで確認してください。

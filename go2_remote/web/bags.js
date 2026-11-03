@@ -9,7 +9,7 @@
     if (!initialized) {
       data.topics.forEach(topic => {
         const label = document.createElement('label'), input = document.createElement('input');
-        input.type = 'checkbox'; input.value = topic; input.checked = !topic.startsWith('/utlidar/');
+        input.type = 'checkbox'; input.value = topic; input.checked = true;
         label.append(input, document.createTextNode(topic + ' ')); el('topics').append(label);
       });
       initialized = true;
