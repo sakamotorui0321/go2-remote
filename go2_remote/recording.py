@@ -7,12 +7,15 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
+from .desktop import DesktopBridge
+from .rgbd_wire import MAX_HEADER, MAX_RAW, unpack
 
-SOURCES = ('front', 'rgb', 'depth', 'external-lidar', 'body-lidar')
+SOURCES = ('front', 'rgb', 'depth', 'external-lidar', 'body-lidar', 'rgbd')
 
 
 class Recorder:
     def __init__(self, root, frames, sensors, reserve_bytes=1024**3):
+        self.raw_client = DesktopBridge('http://127.0.0.1:8093', timeout=2)
         self.root = Path(root).expanduser()
         self.frames, self.sensors = frames, sensors
         self.reserve_bytes = reserve_bytes
@@ -46,11 +49,15 @@ class Recorder:
                 name = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S_%fZ_') + uuid4().hex[:8]
                 self.folder = self.root / name
                 self.folder.mkdir()
+                self.rgbd_session = None
                 self.current = {'id': name, 'state': 'recording', 'started_utc': self._utc(),
                                 'sources': sources, 'counts': {s: 0 for s in sources},
                                 'errors': {}, 'fps_max': 4,
                                 'format': 'MJPEG video + timestamps; sampled XYZ JSONL (6000 points max)',
                                 'note': 'RGB includes upstream YOLO overlay; depth is pseudocolor, not metric depth. Receipt times are not exposure times.'}
+                if 'rgbd' in sources:
+                    self.current['format'] += '; rgbd lossless BGR8 + aligned Z16 NPZ; full finite XYZ per saved L2 scan'
+                    self.current['note'] += ' rgbd.jsonl indexes pre-overlay frames and device timestamps.'
                 try:
                     self._save()
                 except OSError as exc:
@@ -100,7 +107,23 @@ class Recorder:
                     except (OSError, ValueError, RuntimeError) as exc:
                         self.current['errors'][source] = str(exc)
                         continue
-                    if source.endswith('lidar'):
+                    if source == 'rgbd':
+                        import numpy as np
+                        meta, arrays, calibration = sample
+                        key = (meta['session'], meta['sequence'])
+                        if seen.get(source) == key:
+                            continue
+                        if calibration is not None:
+                            cal_meta, rays = calibration
+                            prefix = 'intrinsics-' + meta['session']
+                            np.save(self.folder / (prefix + '.npy'), rays['rays'])
+                            (self.folder / (prefix + '.json')).write_text(json.dumps(cal_meta))
+                            self.rgbd_session = meta['session']
+                        filename = 'rgbd-%08d.npz' % self.current['counts'][source]
+                        np.savez_compressed(self.folder / filename, color=arrays['color'], depth=arrays['depth'])
+                        seen[source] = key
+                        row = dict(meta, file=filename)
+                    elif source.endswith('lidar'):
                         if seen.get(source) == sample.get('sequence'):
                             continue
                         seen[source] = sample.get('sequence')
@@ -134,9 +157,27 @@ class Recorder:
             except OSError as exc:
                 self.current['errors']['manifest'] = str(exc)
 
+    def _packet(self, name):
+        body, _ = self.raw_client._read('/api/' + name, MAX_RAW + MAX_HEADER + 65536,
+                                        'application/octet-stream')
+        return unpack(body)
+
     def _sample(self, source):
+        if source == 'rgbd':
+            import re
+            meta, arrays = self._packet('rgbd')
+            session = meta.get('session', '')
+            if not re.fullmatch('[0-9a-f]{32}', session):
+                raise ValueError('Invalid RGB-D session')
+            calibration = None
+            if self.rgbd_session != session:
+                calibration = self._packet('calibration')
+                if calibration[0].get('session') != session or calibration[0].get('aligned_to') != 'color':
+                    raise ValueError('Missing matching RGB-aligned calibration')
+            return meta, arrays, calibration
         if source.endswith('lidar'):
-            cloud = self.sensors.get_cloud(source, 6000)
+            full = source == 'external-lidar' and 'rgbd' in self.current['sources']
+            cloud = self.sensors.get_cloud(source, None if full else 6000)
             if cloud['state'] != 'fresh':
                 raise RuntimeError(cloud.get('error') or cloud['state'])
             return dict(cloud, saved_utc=self._utc())

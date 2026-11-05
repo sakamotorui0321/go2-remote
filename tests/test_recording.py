@@ -60,6 +60,33 @@ class RecordingTests(unittest.TestCase):
         self.recorder.command({'action': 'stop'})
         self.assertEqual((folder / row['file']).read_bytes(), before)
 
+    def test_metric_frames_are_lossless_and_deduplicated(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest('requires numpy')
+        session = 'a'*32
+        bgr = np.array([[[12,34,56]]],dtype=np.uint8)
+        z16 = np.array([[3210]],dtype='<u2')
+        def packet(name):
+            if name == 'rgbd':
+                return dict(session=session,sequence=7),dict(color=bgr,depth=z16)
+            return dict(session=session,aligned_to='color'),dict(rays=np.zeros((1,1,2),dtype='<f4'))
+        with patch.object(self.recorder,'_packet',side_effect=packet):
+            state = self.recorder.command(dict(action='start',sources=['rgbd']))
+            folder = Path(self.temp.name) / state['session']['id']
+            deadline = time.monotonic()+3
+            while not (folder/'rgbd.jsonl').exists() and time.monotonic()<deadline:
+                time.sleep(.02)
+            time.sleep(.3)
+            self.recorder.command(dict(action='stop'))
+        rows = (folder/'rgbd.jsonl').read_text().splitlines()
+        self.assertEqual(len(rows),1)
+        self.assertTrue((folder/('intrinsics-'+session+'.npy')).exists())
+        with np.load(folder/json.loads(rows[0])['file']) as frame:
+            np.testing.assert_array_equal(frame['color'],bgr)
+            np.testing.assert_array_equal(frame['depth'],z16)
+
     def test_invalid_restart_keeps_current_recording(self):
         first = self.recorder.command({'action': 'start', 'sources': ['rgb']})['session']['id']
         for sources in ([], ['../../bad'], ['rgb', 'rgb'], 'rgb', [None]):

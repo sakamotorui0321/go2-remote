@@ -21,14 +21,14 @@ def xyz_points(message, limit=6000):
             raise ValueError('Invalid point field offset')
         decoders.append((field.offset, decoder))
     total = message.width * message.height
-    stride = max(1, math.ceil(total / limit))
+    stride = 1 if limit is None else max(1, math.ceil(total / limit))
     result = []
     for index in range(0, total, stride):
         row, col = divmod(index, message.width)
         offset = row * message.row_step + col * message.point_step
         point = [d.unpack_from(message.data, offset + o)[0] for o, d in decoders]
         if all(math.isfinite(v) for v in point):
-            result.append([round(v, 3) for v in point])
+            result.append(point if limit is None else [round(v, 3) for v in point])
     return result
 
 
@@ -41,6 +41,7 @@ class SensorBridge:
         self.requested_at = 0
         self.clouds = {}
         self.requests = {}
+        self.full_l2_until = 0
         self.thread = None
         self.closed = threading.Event()
         if enabled:
@@ -52,7 +53,11 @@ class SensorBridge:
         with self.lock:
             self.wanted, self.requested_at = source, now
             self.requests[source] = now
+            if limit is None and source == 'external-lidar':
+                self.full_l2_until = now + 3
             data = self.clouds.get(source)
+            if limit is None and data and not data.get('full_scan'):
+                data = None
             base = {'source': source, 'topic': TOPICS[source], 'bridge_enabled': self.enabled,
                     'error': self.error, 'age_seconds': None, 'points': [], 'state': 'waiting'}
             if not self.enabled or self.error:
@@ -63,7 +68,7 @@ class SensorBridge:
                 base['age_seconds'] = round(age, 3)
                 base['state'] = 'fresh' if age < 2 else 'stale'
                 if age < 2:
-                    step = max(1, math.ceil(len(data['points']) / limit))
+                    step = 1 if limit is None else max(1, math.ceil(len(data['points']) / limit))
                     base['points'] = data['points'][::step]
             return base
 
@@ -104,7 +109,8 @@ class SensorBridge:
                 if last and now - last['received'] < 0.18:
                     return
                 try:
-                    points = xyz_points(message)
+                    full = source == 'external-lidar' and now < self.full_l2_until
+                    points = xyz_points(message, None if full else 6000)
                     pose = None
                     if source == 'external-lidar' and message.header.frame_id == 'unilidar_lidar':
                         stamp = message.header.stamp.sec + message.header.stamp.nanosec/1e9
@@ -113,9 +119,9 @@ class SensorBridge:
                             pose = poses.at(now-delay)
                     with self.lock:
                         self.clouds[source] = {'points': points, 'received': now, 'topic': topic,
-                            'pose': pose,
+                            'pose': pose, 'header_unix': message.header.stamp.sec + message.header.stamp.nanosec / 1e9,
                             'received_unix': time.time(), 'frame': message.header.frame_id,
-                            'input_points': message.width * message.height,
+                            'full_scan': full, 'input_points': message.width * message.height,
                             'sequence': (last['sequence'] + 1) if last else 1}
                 except (ValueError, KeyError, struct.error) as exc:
                     with self.lock:

@@ -54,5 +54,5 @@ class PoseHistory:
                     b = [-v for v in b]
                 q = quaternion([x+(y-x)*t for x,y in zip(a,b)])
                 return dict(xyz=xyz, quaternion=q, frame=self.frame, session=self.session,
-                            sync='host_receive_time', sample_gap=right[0]-left[0])
+                            host_monotonic=target, sync='host_receive_time', sample_gap=right[0]-left[0])
         return None

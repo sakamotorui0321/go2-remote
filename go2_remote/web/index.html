@@ -14,7 +14,7 @@
 <p class="hint" hidden>起動時原点の自己位置推定を使用します。GPS絶対座標・SLAM地図ではありません。受信時刻で位置を対応させるため通信遅れ・姿勢推定のドリフト・走査中の動きによるずれが残ります。5cm単位・最大4万点。再接続や位置リセット時は消去します。</p></section>
 <section class="recording-panel" aria-label="GO2本体への録画">
 <h2>GO2本体に録画</h2><p>画面切替・ブラウザ切断後も保存を継続します。日時はUTC（日本時間 −9時間）。最大4fpsのMJPEG動画と時刻ログ、最大6,000点のLiDARを保存します。</p>
-<div id="recording-sources"><label><input type="checkbox" value="front" checked>本体カメラ</label> <label><input type="checkbox" value="rgb" checked>RealSense RGB / YOLO</label> <label><input type="checkbox" value="depth" checked>Depth（疑似カラー）</label> <label><input type="checkbox" value="external-lidar" checked>外付けLiDAR</label> <label><input type="checkbox" value="body-lidar" checked>本体LiDAR（受信確認待ち）</label></div>
+<div id="recording-sources"><label><input type="checkbox" value="front" checked>本体カメラ</label> <label><input type="checkbox" value="rgb" checked>RealSense RGB / YOLO</label> <label><input type="checkbox" value="depth" checked>Depth（疑似カラー）</label> <label><input type="checkbox" value="rgbd" checked>着色用RGB＋数値深度</label> <label><input type="checkbox" value="external-lidar" checked>外付けLiDAR</label> <label><input type="checkbox" value="body-lidar" checked>本体LiDAR（受信確認待ち）</label></div>
 <p>数値深度・YOLO検出座標・未加工の全点群は含みません。再録画は現在の保存を終了し、新しい日時のフォルダーで開始します。</p>
 <button id="record-start" disabled>録画開始</button> <button id="record-stop" disabled>録画停止</button> <button id="record-restart" disabled>新しい録画を開始（再録画）</button>
 <pre id="recording-status" role="status">録画機能を確認中…</pre><p id="recording-error" role="alert"></p>

@@ -20,7 +20,7 @@ class RgbdExporter:
         self.server = ThreadingHTTPServer(('127.0.0.1', port), self.handler())
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def capture(self, color_frame, depth_frame, intr, scale, pose, pose_received):
+    def capture(self, color_frame, depth_frame, intr, scale, pose, pose_received, received_unix):
         now = time.monotonic()
         with self.lock:
             wanted = now - self.wanted < 3
@@ -38,14 +38,17 @@ class RgbdExporter:
             calibration = pack({'session': self.session, 'intrinsics': {
                 'width': intr.width, 'height': intr.height, 'fx': intr.fx, 'fy': intr.fy,
                 'ppx': intr.ppx, 'ppy': intr.ppy, 'model': str(intr.model),
-                'coeffs': list(intr.coeffs)}, 'depth_scale': scale, 'mount': self.mount}, {'rays': rays})
+                'coeffs': list(intr.coeffs)}, 'depth_scale': scale,
+                'serial': self.serial, 'aligned_to': 'color', 'color_format': 'bgr8',
+                'color_to_depth_rotation_column_major': list(self.color_to_depth.rotation),
+                'color_to_depth_translation_m': list(self.color_to_depth.translation), 'mount': self.mount}, {'rays': rays})
             with self.lock:
                 self.calibration = calibration
             # Calibration construction can take time; this frame must retain
             # its original reception time and may correctly expire.
         self.sequence += 1
         metadata = {'session': self.session, 'sequence': self.sequence,
-                    'received_unix': time.time(),
+                    'received_unix': received_unix,
                     'color_timestamp_ms': color_frame.get_timestamp(),
                     'depth_timestamp_ms': depth_frame.get_timestamp(),
                     'color_clock': str(color_frame.get_frame_timestamp_domain()),

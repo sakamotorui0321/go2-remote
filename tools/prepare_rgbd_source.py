@@ -21,10 +21,15 @@ def prepare(raw):
     replace('import cv2\n', 'from go2_remote.rgbd_export import RgbdExporter\n\nimport cv2\n')
     replace("        self.ok = False\n", "        self.ok = False\n        self.received = 0.0\n")
     replace('                    self.pose = p\n', '                    self.pose = p\n                    self.received = time.monotonic()\n')
+    replace('    align = rs.align(rs.stream.color)',
+            '    exporter.color_to_depth = profile.get_stream(rs.stream.color).get_extrinsics_to(profile.get_stream(rs.stream.depth))\n'
+            '    exporter.serial = profile.get_device().get_info(rs.camera_info.serial_number)\n'
+            '    align = rs.align(rs.stream.color)')
+    replace('        frames = align.process(frames)', '        received_unix = time.time()\n        frames = align.process(frames)')
     replace('        color = np.asanyarray(c.get_data())\n',
             '        with odom.lock:\n'
             '            export_pose, export_received = odom.pose, odom.received\n'
-            '        exporter.capture(c, d, intr, scale, export_pose, export_received)\n'
+            '        exporter.capture(c, d, intr, scale, export_pose, export_received, received_unix)\n'
             '        color = np.asanyarray(c.get_data())\n')
     replace('        if cloud.set_mode(\'world\' if pose is not None else \'body\'):',
             '        if not offload and cloud.set_mode(\'world\' if pose is not None else \'body\'):')
