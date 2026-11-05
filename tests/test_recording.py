@@ -45,6 +45,7 @@ class RecordingTests(unittest.TestCase):
     def test_record_rotate_and_preserve_old_files(self):
         first = self.recorder.command({'action': 'start'})['session']['id']
         self.wait_samples()
+        self.assertIn('rgbd', self.recorder.status()['session']['sources'])
         self.assertEqual(self.recorder.command({'action': 'start'})['session']['id'], first)
         self.recorder.command({'action': 'stop'})
         folder = Path(self.temp.name) / first

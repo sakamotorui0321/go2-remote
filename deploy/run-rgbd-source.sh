@@ -15,6 +15,6 @@ export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 export CYCLONEDDS_URI=/home/unitree/cyclonedds_ws/cyclonedds.xml
 export PYTHONPATH="$project_dir:/home/unitree/librealsense/build/Release:${PYTHONPATH:-}"
 export LD_LIBRARY_PATH="/home/unitree/librealsense/build/Release:${LD_LIBRARY_PATH:-}"
-export GO2_REMOTE_OFFLOAD=1
+export GO2_REMOTE_OFFLOAD="${GO2_REMOTE_OFFLOAD:-1}"
 export PORT=8086
 exec python3 -u "$source_script"

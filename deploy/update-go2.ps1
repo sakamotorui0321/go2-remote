@@ -15,13 +15,16 @@ $stage = Join-Path $out $release
 New-Item -ItemType Directory -Path $stage | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'go2_remote') -Destination $stage -Recurse
 Copy-Item -LiteralPath (Join-Path $root 'deploy') -Destination $stage -Recurse
+$toolDir = Join-Path $stage 'tools'
+New-Item -ItemType Directory -Path $toolDir | Out-Null
+Copy-Item -LiteralPath (Join-Path $root 'tools/prepare_rgbd_source.py') -Destination $toolDir
 # Windows checkouts may contain CRLF. Linux bash requires LF, without a BOM.
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 Get-ChildItem -LiteralPath (Join-Path $stage 'deploy') -Filter '*.sh' | ForEach-Object {
     $content = [System.IO.File]::ReadAllText($_.FullName).Replace("`r`n", "`n")
     [System.IO.File]::WriteAllText($_.FullName, $content, $utf8)
 }
-& tar '--exclude=__pycache__' '--exclude=*.pyc' -czf $archive -C $stage go2_remote deploy
+& tar '--exclude=__pycache__' '--exclude=*.pyc' -czf $archive -C $stage go2_remote deploy tools
 if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
 Write-Host "Prepared: $archive"
 if ($PrepareOnly) { exit 0 }
