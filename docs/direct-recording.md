@@ -24,7 +24,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\update-go2.ps1 
 
 ## 直接接続
 
-`Start-Go2-Direct.cmd` をダブルクリックするか、以下を実行します。
+`Start-Go2-Direct.cmd` をダブルクリックし、「Go2に接続しました」と表示されたら「操作画面を開く」をクリックします。操作中は接続ウィンドウを開いたままにします。有線・ローカルWi-Fi・登録済みのTailscale接続先を試し、直接つながらない場合、近くに保存済みの `TP-Link_FD3A_2_4GHz` があればノートPCを切り替えて再試行します。ポートが使用中なら別の空きポートを使用します。手動で接続先を指定する場合は以下を実行します。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\start-direct.ps1
