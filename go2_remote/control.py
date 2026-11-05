@@ -8,7 +8,7 @@ import http.client
 import queue
 from urllib.parse import urlsplit
 
-from .route import RoundTrip
+from .route import RoundTrip, ROUTES, PoseUnavailable
 from .desktop import validate_upstream
 
 DIRECTIONS = {'forward': (.15, 0., 0.), 'back': (-.15, 0., 0.),
@@ -32,6 +32,7 @@ class MotionLease:
         self.token = self.nonce = None
         self.deadline = 0
         self.target = self.velocity = ZERO
+        self.route_id = self.paused_at = None
         self.route = None
         self.sim_pose = (0., 0., 0.)
         self.stop_until = 0
@@ -43,6 +44,7 @@ class MotionLease:
             self.thread.start()
 
     def revoke(self):
+        self.route_id = self.paused_at = None
         self.route = None
         if self.token or self.velocity != ZERO:
             self.stop_until = self.clock() + .5
@@ -60,6 +62,8 @@ class MotionLease:
             if action == 'status':
                 return {'mode': self.mode, 'busy': bool(self.token), 'error': self.error,
                         'ttl_ms': 400, 'publish_hz': 20, 'round_trip': True,
+                        'routes': [{'id': key, 'name': spec[0], 'description': spec[1]}
+                                   for key, spec in ROUTES.items()],
                         'speeds': {'forward_mps': DIRECTIONS['forward'][0],
                                    'lateral_mps': DIRECTIONS['left'][1],
                                    'yaw_radps': DIRECTIONS['turn-left'][2]}}
@@ -79,15 +83,39 @@ class MotionLease:
                 if not self.token or data.get('token') != self.token:
                     raise ValueError('lease_expired')
                 direction = data.get('direction')
-                if data.get('nonce') != self.nonce or direction not in (*DIRECTIONS, 'round-trip') or (self.route and direction != 'round-trip'):
+                if data.get('nonce') != self.nonce or direction not in (*DIRECTIONS, 'round-trip', 'route') or (self.route_id and (direction != 'route' or self.route_id != data.get('route'))) or (self.route and not self.route_id and direction != 'round-trip'):
                     self.revoke()
                     raise ValueError('invalid_command')
-                if direction == 'round-trip':
+                if direction in ('route', 'round-trip'):
                     try:
                         now = self.clock()
-                        pose = self.sim_pose if self.mode == 'dry-run' else self.output.route_pose(now)
+                        if direction == 'route':
+                            self.route_id = data.get('route')
+                            if self.route_id not in ROUTES:
+                                raise ValueError('未登録の経路')
+                        try:
+                            pose = self.sim_pose if self.mode == 'dry-run' else self.output.route_pose(now)
+                        except PoseUnavailable:
+                            if not self.route_id:
+                                raise
+                            if self.paused_at is None:
+                                self.paused_at = now
+                            self.target = self.velocity = ZERO
+                            self.output(ZERO)
+                            self.deadline = now + self.ttl
+                            self.nonce = secrets.token_urlsafe(24)
+                            return {'token': self.token, 'nonce': self.nonce, 'mode': self.mode,
+                                    'stage': '一時停止：自己位置の復帰待ち'}
+                        if self.paused_at is not None:
+                            if self.route:
+                                pause = now - self.paused_at
+                                self.route.started += pause
+                                self.route.progress_time += pause
+                                self.route.previous_time += pause
+                            self.paused_at = None
                         if self.route is None:
-                            self.route = RoundTrip(pose, now)
+                            factory = ROUTES[self.route_id][2] if self.route_id else RoundTrip
+                            self.route = factory(pose, now)
                         self.target, stage = self.route.step(pose, now)
                         if self.route.phase == 3:
                             self.revoke()
@@ -238,7 +266,7 @@ class RosVelocity:
     def route_pose(self, now):
         sample = self.latest_pose
         if not sample or now-sample[0] > .25:
-            raise ValueError('新しい自己位置を取得できません')
+            raise PoseUnavailable('新しい自己位置を取得できません')
         return sample[1]
 
     def __call__(self, velocity):
