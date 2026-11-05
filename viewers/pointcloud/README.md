@@ -1,3 +1,9 @@
+# 結果ビューアーの統合先
+
+公開結果・変換ツールの現行版は [measurement-results](https://github.com/sakamotorui0321/measurement-results) にあります。新しい測定の追加は統合先の共通コマンドを使用してください。
+
+<details><summary>従来の配布ツールの説明</summary>
+
 # 保存済み点群・RGBビューアー
 
 測定ごとのRGB映像と累積点群を表示します。新しいGo2録画は[測定・変換手順](../../README.md#次の測定を公開ビューアーへ追加する)から追加できます。Go2への接続や実機操作は行いません。
@@ -85,3 +91,5 @@ node --check viewers/pointcloud/web/app.js
 localhost版は3・4・6の表示、同期再生、シーク、単独表示切替をブラウザーで確認済み。
 配布版はデータ復号・バイナリ一致・生成JavaScript構文・ZIP整合性を確認。
 file://での起動確認はアプリ内ブラウザーのURLポリシーで拒否されたため未実施です。別PCでの起動も未確認です。
+
+</details>

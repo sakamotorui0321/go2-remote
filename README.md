@@ -308,13 +308,14 @@ ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCount
 
 ## 次の測定を公開ビューアーへ追加する
 
+公開結果と変換ツールは [measurement-results](https://github.com/sakamotorui0321/measurement-results) に統合しました。Go2とStarling2を同じサイトで管理します。
+
 1. Go2直接接続画面で「録画開始」と「bag記録開始」を押します。5つの映像・点群ソースと8つのセンサー系ROSトピックが初期選択されます。各ソースの件数を確認し、終了時に両方を停止します。
 2. 確定した録画と同時収録のbagを、PCの実験フォルダの `raw/録画ID/` と `raw/rosbags/bag-ID/` にコピーします。録画・bagは独立したIDのため、組み合わせを実験記録に残してください。
-3. このリポジトリから次を実行します。出力先は公開用リポジトリ内の新しい測定フォルダです。
+3. `measurement-results` のルートで次を実行します。一覧も更新されます。
 
 ```sh
-python3 viewers/pointcloud/import_recording.py "/path/to/実験/raw/録画ID" "../go2-experiment-viewer/measurements/2026-11-03_103000_畝A" --title "畝A・午前の走行" --bag "/path/to/実験/raw/rosbags/bag-ID"
-python3 ../go2-experiment-viewer/scripts/catalog.py
+python3 scripts/import_measurement.py go2 "/path/to/実験/raw/録画ID" 2026-11-05_103000_畝A --title "畝A・午前の走行" --bag "/path/to/実験/raw/rosbags/bag-ID"
 ```
 
-RealSense RGBと姿勢付き外付けLiDARを使用します。姿勢なしのスキャンは除外し、取付概測値（前20 cm・上11 cm、回転0）で推定座標へ変換、2 cmボクセルごとに最初の点を表示します。RGBは保存時刻、点群は受信時刻で対応付けます。bag指定時はトピック別件数も表示します。表示用データだけが公開対象です。公開前に一覧・映像・点群をローカルで確認してください。
+生成先は `measurement-results/go2/measurements/測定ID/` です。ローカル表示を確認後、統合リポジトリへ反映してください。変換条件やStarling2の追加手順も統合先READMEに記載しています。
