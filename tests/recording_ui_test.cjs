@@ -2,7 +2,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const nodes = {};
-for (const name of ['recording-status', 'recording-error', 'record-start', 'record-stop', 'record-restart']) {
+for (const name of ['recording-detail', 'recording-status', 'recording-error', 'record-start', 'record-stop', 'record-restart']) {
   nodes[name] = {disabled:true, textContent:'', addEventListener(_, fn) { this.click = fn; }};
 }
 let state = {available:true, root:'/robot/recordings', session:null}, interval, fail = false;

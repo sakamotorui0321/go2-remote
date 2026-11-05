@@ -12,23 +12,16 @@
 <div class="map-toolbar"><label>点群保持 <select id="cloud-retention"><option value="0">瞬時表示</option><option value="5">5秒</option><option value="15" selected>15秒</option><option value="30">30秒</option><option value="60">60秒</option><option value="120">120秒</option></select></label><button id="cloud-clear">点群を消去</button><span id="map-state" role="status">取付補正の設定待ち</span></div>
 <details hidden><summary>L2の取付補正 <span id="mount-state">未設定</span></summary><p>本体の自己位置原点（base_link）からL2原点まで。X＝前、Y＝左、Z＝上、単位 m。L2軸を本体軸へ合わせるロール・ピッチ・ヨー（度）を入力します。取付確認後に保存してください。</p><div class="mount-fields"><label>X (m)<input id="mount-x" type="number" step="0.01" min="-2" max="2"></label><label>Y (m)<input id="mount-y" type="number" step="0.01" min="-2" max="2"></label><label>Z (m)<input id="mount-z" type="number" step="0.01" min="-2" max="2"></label><label>ロール (°)<input id="mount-roll" type="number" step="1" min="-180" max="180"></label><label>ピッチ (°)<input id="mount-pitch" type="number" step="1" min="-180" max="180"></label><label>ヨー (°)<input id="mount-yaw" type="number" step="1" min="-180" max="180"></label><button id="mount-save">取付補正を保存</button></div></details>
 <p class="hint" hidden>起動時原点の自己位置推定を使用します。GPS絶対座標・SLAM地図ではありません。受信時刻で位置を対応させるため通信遅れ・姿勢推定のドリフト・走査中の動きによるずれが残ります。5cm単位・最大4万点。再接続や位置リセット時は消去します。</p></section>
-<section class="recording-panel" aria-label="GO2本体への録画">
-<h2>GO2本体に録画</h2><p>画面切替・ブラウザ切断後も保存を継続します。日時はUTC（日本時間 −9時間）。最大4fpsのMJPEG動画と時刻ログ、最大6,000点のLiDARを保存します。</p>
-<div id="recording-sources"><label><input type="checkbox" value="front" checked>本体カメラ</label> <label><input type="checkbox" value="rgb" checked>RealSense RGB / YOLO</label> <label><input type="checkbox" value="depth" checked>Depth（疑似カラー）</label> <label><input type="checkbox" value="rgbd" checked>着色用RGB＋数値深度</label> <label><input type="checkbox" value="external-lidar" checked>外付けLiDAR</label> <label><input type="checkbox" value="body-lidar" checked>本体LiDAR（受信確認待ち）</label></div>
-<p>数値深度・YOLO検出座標・未加工の全点群は含みません。再録画は現在の保存を終了し、新しい日時のフォルダーで開始します。</p>
-<button id="record-start" disabled>録画開始</button> <button id="record-stop" disabled>録画停止</button> <button id="record-restart" disabled>新しい録画を開始（再録画）</button>
-<pre id="recording-status" role="status">録画機能を確認中…</pre><p id="recording-error" role="alert"></p>
-</section>
-<section class="recording-panel" aria-label="ROS 2 bag">
-<h2>ROS 2 bagで記録・検証</h2>
-<p>ROSに配信される点群・IMU・姿勢・カメラを元のメッセージ形式で保存します。既存の動画録画とは別に開始・停止できます。</p>
-<p>測定時は上の録画と、このbag記録を両方開始してください。停止後、録画件数と「bag情報」で受信件数を確認できます。</p><div id="bag-topics"></div>
-<button id="bag-record" disabled>bag記録開始</button> <button id="bag-stop" disabled>記録／再生停止</button>
-<p><label>保存済みbag <select id="bag-list"></select></label> <button id="bag-info" disabled>件数・内容を確認</button></p>
-<p><label>再生速度 <select id="bag-rate"><option value="0.5">0.5倍</option><option value="1" selected>1倍</option><option value="2">2倍</option></select></label> <button id="bag-play" disabled>検証用に再生</button></p>
-<p>再生はGO2内の検証用ROS領域（domain 77・localhostのみ）へ配信します。上のライブ画面には表示されません。RVizなどの検証ツールも同じ領域で起動してください。</p>
-<pre id="bag-status" role="status">確認中…</pre><pre id="bag-detail"></pre><p id="bag-error" role="alert"></p>
-</section>
+<section class="recording-panel capture" aria-label="計測の記録">
+<header><h2>計測の記録</h2><button id="pair-start" disabled>両方を開始</button><button id="pair-stop" disabled>両方を停止</button></header>
+<div class="capture-grid">
+<div><div class="capture-row"><strong>Go2本体録画</strong><button id="record-start" disabled>開始</button><button id="record-stop" disabled>停止</button></div>
+<pre id="recording-status" role="status">確認中…</pre><p id="recording-error" role="alert"></p>
+<details><summary>録画設定・保存情報</summary><div id="recording-sources"><label><input type="checkbox" value="front" checked>本体カメラ</label> <label><input type="checkbox" value="rgb" checked>RealSense RGB / YOLO</label> <label><input type="checkbox" value="depth" checked>Depth（疑似カラー）</label> <label><input type="checkbox" value="rgbd" checked>着色用RGB＋数値深度</label> <label><input type="checkbox" value="external-lidar" checked>外付けLiDAR</label> <label><input type="checkbox" value="body-lidar" checked>本体LiDAR（受信確認待ち）</label></div><button id="record-restart" disabled>新しいフォルダーで再録画</button><pre id="recording-detail"></pre></details></div>
+<div><div class="capture-row"><strong>ROS 2 bag</strong><button id="bag-record" disabled>開始</button><button id="bag-stop" disabled>停止</button></div>
+<pre id="bag-status" role="status">確認中…</pre><p id="bag-error" role="alert"></p>
+<details><summary>トピック・保存済みbag</summary><div id="bag-topics"></div><label>保存済みbag <select id="bag-list"></select></label> <button id="bag-info" disabled>件数・内容を確認</button><pre id="bag-path"></pre><pre id="bag-detail"></pre></details></div>
+</div></section>
 <section class="control-dock" aria-label="操作パネル"><div class="operation"><div class="tabs" role="tablist" aria-label="入力方式"><button role="tab" aria-selected="true" aria-controls="buttons-panel" id="buttons-tab">ボタン操作</button><button role="tab" aria-selected="false" aria-controls="terminal-panel" id="terminal-tab" tabindex="-1">コマンド入力</button></div>
 <div id="buttons-panel" role="tabpanel" aria-labelledby="buttons-tab"><div class="movement"><button disabled data-motion="turn-left" class="turn">↶<small>左旋回</small></button><div class="dpad"><button disabled data-motion="forward" class="forward">↑ 前進</button><button disabled data-motion="left" class="left">← 左移動</button><button data-motion-stop class="center">■ 停止</button><button disabled data-motion="right" class="right">右移動 →</button><button disabled data-motion="back" class="back">↓ 後退</button></div><button disabled data-motion="turn-right" class="turn">↷<small>右旋回</small></button></div></div>
 <div id="terminal-panel" role="tabpanel" aria-labelledby="terminal-tab" hidden><div id="terminal-log" role="log" aria-live="polite">閲覧専用コンソール。help で使い方を表示します。</div><form id="command-form"><label for="command">&gt;</label><input id="command" autocomplete="off" spellcheck="false" placeholder="help / status / view rgb"><button type="submit">実行</button></form></div></div>

@@ -1,7 +1,7 @@
 (() => {
   const el = id => document.getElementById(`bag-${id}`);
   let busy = false, initialized = false;
-  const buttons = ['record', 'stop', 'info', 'play'];
+  const buttons = ['record', 'stop', 'info'];
   function render(data) {
     const active = ['recording', 'playing'].includes(data.session?.state);
     buttons.forEach(id => { el(id).disabled = busy || !data.available || (id === 'stop' ? !active : active); });
@@ -22,8 +22,9 @@
       el('list').append(option);
     });
     if ([...el('list').options].some(o => o.value === selected)) el('list').value = selected;
-    if (!el('list').value) { el('play').disabled = true; el('info').disabled = true; }
-    el('status').textContent = `保存先: ${data.root}\n` + (data.session ? `${data.session.state}: ${data.session.id}\n${data.session.error || ''}` : '未開始');
+    if (!el('list').value) { el('info').disabled = true; }
+    el('status').textContent = ({recording:'● 記録中', playing:'再生中', stopped:'停止済み', error:'保存エラーで停止'})[data.session?.state] || data.session?.state || '待機中';
+    el('path').textContent = `保存先: ${data.root}\n` + (data.session ? `${data.session.state}: ${data.session.id}\n${data.session.error || ''}` : '未開始');
   }
   async function poll() {
     if (busy) return;
@@ -40,7 +41,7 @@
     busy = true; buttons.forEach(id => { el(id).disabled = true; }); el('error').textContent = '';
     try {
       const r = await fetch('/api/bags', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Go2-Control': '1'},
-        body: JSON.stringify({action, id: el('list').value, rate: Number(el('rate').value),
+        body: JSON.stringify({action, id: el('list').value,
           topics: [...el('topics').querySelectorAll('input:checked')].map(i => i.value)}), signal: AbortSignal.timeout(20000)});
       const d = await r.json(); if (!r.ok) throw Error(d.error || '操作失敗');
       if (action === 'info') el('detail').textContent = `${d.messages} messages / ${d.duration_seconds.toFixed(2)} 秒\n` + d.topics.map(t => `${t.topic}: ${t.messages} 件 (${t.type})`).join('\n');
@@ -48,4 +49,22 @@
     finally { busy = false; await poll(); }
   }));
   poll(); setInterval(poll, 2000);
+})();
+
+// Dispatch both independent requests in the same browser event.
+(() => {
+  const byId = id => document.getElementById(id);
+  for (const [action, ids] of [['start',['record-start','bag-record']], ['stop',['record-stop','bag-stop']]]) {
+    const pair = byId('pair-' + action), targets = ids.map(byId);
+    const ready = () => targets.every(button => !button.disabled);
+    const refresh = () => { pair.disabled = !ready(); };
+    const observer = new MutationObserver(refresh);
+    targets.forEach(button => observer.observe(button, {attributes:true, attributeFilter:['disabled']}));
+    pair.addEventListener('click', () => {
+      if (!ready()) return;
+      pair.disabled = true;
+      targets.forEach(button => button.click());
+    });
+    refresh();
+  }
 })();

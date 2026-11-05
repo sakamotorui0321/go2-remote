@@ -8,10 +8,11 @@
     const running = session?.state === 'recording';
     buttons.forEach((button, i) => { button.disabled = busy || !data.available || (i === 0 ? running : !running); });
     if (!data.available) {
-      status.textContent = 'GO2への直接接続で利用できます（更新済みのセンサーモードが必要）。';
+      status.textContent = 'Go2への直接接続が必要です';
       return;
     }
-    status.textContent = `保存先: ${data.root}\n` + (session
+    status.textContent = running ? '● 録画中' : session?.state === 'error' ? '保存エラーで停止' : session ? '停止済み' : '待機中';
+    document.querySelector('#recording-detail').textContent = `保存先: ${data.root}\n` + (session
       ? `${session.state === 'recording' ? '● 録画中' : session.state === 'error' ? '保存エラーで停止' : '停止済み'}: ${session.id}\n` +
         Object.entries(session.counts).map(([s, n]) => `${s}: ${n} 件`).join(' / ') + '\n' +
         Object.entries(session.errors).map(([s, e]) => `${s}: ${e}`).join('\n')
