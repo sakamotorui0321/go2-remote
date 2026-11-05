@@ -83,37 +83,26 @@ $('panel-toggle').addEventListener('click', () => {
   $('panel-toggle').lastElementChild.textContent = expanded ? '⌄' : '⌃';
 });
 $('fullscreen').addEventListener('click', async () => {
-  try { if (document.fullscreenElement) await document.exitFullscreen(); else await $('viewer').requestFullscreen(); }
+  try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.querySelector('main').requestFullscreen(); }
   catch (_) { event('このブラウザでは全画面表示を利用できません'); }
 });
+document.addEventListener('fullscreenchange', () => {
+  $('fullscreen').setAttribute('aria-label', document.fullscreenElement ? '全画面を終了' : '表示領域を全画面にする');
+});
 function tab(name) {
-  ['buttons', 'terminal'].forEach((item) => {
+  ['buttons', 'route'].forEach((item) => {
     $(item + '-panel').hidden = item !== name;
     $(item + '-tab').setAttribute('aria-selected', String(item === name));
     $(item + '-tab').tabIndex = item === name ? 0 : -1;
   });
 }
-['buttons', 'terminal'].forEach((name) => {
+['buttons', 'route'].forEach((name) => {
   $(name + '-tab').addEventListener('click', () => tab(name));
   $(name + '-tab').addEventListener('keydown', (e) => {
     if (['ArrowLeft', 'ArrowRight'].includes(e.key)) {
-      e.preventDefault(); const next = name === 'buttons' ? 'terminal' : 'buttons'; tab(next); $(next + '-tab').focus();
+      e.preventDefault(); const next = name === 'buttons' ? 'route' : 'buttons'; tab(next); $(next + '-tab').focus();
     }
   });
-});
-function log(text) {
-  $('terminal-log').textContent = ($('terminal-log').textContent + '\n' + text).split('\n').slice(-30).join('\n');
-  $('terminal-log').scrollTop = $('terminal-log').scrollHeight;
-}
-$('command-form').addEventListener('submit', (e) => {
-  e.preventDefault(); const command = $('command').value.trim(); $('command').value = '';
-  if (!command) return;
-  log('> ' + command); const words = command.split(/\s+/);
-  if (command === 'help') log('help | status | view front/rgb/depth/body-lidar/external-lidar/all/map/3d | disconnect\n移動・停止コマンドとOSシェルは利用できません。');
-  else if (command === 'status') log($('app-status').textContent + ' / ' + sources[selected].name + ' / ' + $('feed-state').textContent + ' / 操作無効');
-  else if (command === 'disconnect') { stop(); log('映像受信を切断しました。'); }
-  else if (words.length === 2 && words[0] === 'view' && selectSource(words[1])) log(sources[selected].name + 'を選択しました。');
-  else log('未対応のコマンドです。実機への指令は送信していません。help を参照してください。');
 });
 async function health() {
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 5000); const begin = performance.now();

@@ -9,7 +9,7 @@ function fixture() {
     async fire(name, event = {}) { for (const fn of this.handlers[name] || []) await fn({button:0, pointerId:1, preventDefault(){}, ...event}); }
     setPointerCapture() {}
   }
-  const nodes = Object.fromEntries(['motion-state','motion-unlock','terminal-tab'].map(id => [id,new Element()]));
+  const nodes = Object.fromEntries(['motion-state','motion-unlock','route-tab','buttons-tab'].map(id => [id,new Element()]));
   const forward = new Element(); forward.dataset.motion = 'forward';
   const stop = new Element(), window = new Element(), document = new Element();
   document.querySelector = s => nodes[s.slice(1)];

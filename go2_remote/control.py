@@ -1,4 +1,5 @@
 """Short, non-renewable-without-a-fresh-ack motion leases on the Go2."""
+import math
 import json
 import secrets
 import threading
@@ -7,6 +8,7 @@ import http.client
 import queue
 from urllib.parse import urlsplit
 
+from .route import RoundTrip
 from .desktop import validate_upstream
 
 DIRECTIONS = {'forward': (.15, 0., 0.), 'back': (-.15, 0., 0.),
@@ -30,6 +32,8 @@ class MotionLease:
         self.token = self.nonce = None
         self.deadline = 0
         self.target = self.velocity = ZERO
+        self.route = None
+        self.sim_pose = (0., 0., 0.)
         self.stop_until = 0
         self.error = None
         self.closed = threading.Event()
@@ -39,6 +43,7 @@ class MotionLease:
             self.thread.start()
 
     def revoke(self):
+        self.route = None
         if self.token or self.velocity != ZERO:
             self.stop_until = self.clock() + .5
         self.token = self.nonce = None
@@ -54,7 +59,7 @@ class MotionLease:
             action = data.get('action')
             if action == 'status':
                 return {'mode': self.mode, 'busy': bool(self.token), 'error': self.error,
-                        'ttl_ms': 400, 'publish_hz': 20,
+                        'ttl_ms': 400, 'publish_hz': 20, 'round_trip': True,
                         'speeds': {'forward_mps': DIRECTIONS['forward'][0],
                                    'lateral_mps': DIRECTIONS['left'][1],
                                    'yaw_radps': DIRECTIONS['turn-left'][2]}}
@@ -73,15 +78,36 @@ class MotionLease:
             elif action == 'hold':
                 if not self.token or data.get('token') != self.token:
                     raise ValueError('lease_expired')
-                if data.get('nonce') != self.nonce or data.get('direction') not in DIRECTIONS:
+                direction = data.get('direction')
+                if data.get('nonce') != self.nonce or direction not in (*DIRECTIONS, 'round-trip') or (self.route and direction != 'round-trip'):
                     self.revoke()
                     raise ValueError('invalid_command')
-                self.target = DIRECTIONS[data['direction']]
+                if direction == 'round-trip':
+                    try:
+                        now = self.clock()
+                        pose = self.sim_pose if self.mode == 'dry-run' else self.output.route_pose(now)
+                        if self.route is None:
+                            self.route = RoundTrip(pose, now)
+                        self.target, stage = self.route.step(pose, now)
+                        if self.route.phase == 3:
+                            self.revoke()
+                            self.output(ZERO)
+                            return {'done': True, 'mode': self.mode}
+                        if self.target == ZERO:
+                            self.velocity = ZERO
+                            self.output(ZERO)
+                    except Exception:
+                        self.revoke()
+                        self.output(ZERO)
+                        raise
+                else:
+                    self.target = DIRECTIONS[direction]
                 self.deadline = self.clock() + self.ttl
             else:
                 raise ValueError('invalid_action')
             self.nonce = secrets.token_urlsafe(24)
-            return {'token': self.token, 'nonce': self.nonce, 'mode': self.mode, 'ttl_ms': 400}
+            return {'token': self.token, 'nonce': self.nonce, 'mode': self.mode, 'ttl_ms': 400,
+                    **({'stage': stage} if self.route else {})}
 
     def tick(self):
         with self.lock:
@@ -91,6 +117,10 @@ class MotionLease:
                 self.velocity = tuple(v + max(-s, min(s, t-v)) for v, t, s in
                                       zip(self.velocity, self.target, (.025, .025, .05)))
                 self.output(self.velocity)
+                if self.mode == 'dry-run' and self.route:
+                    x,y,a = self.sim_pose
+                    self.sim_pose = (x+.05*self.velocity[0]*math.cos(a),
+                                     y+.05*self.velocity[0]*math.sin(a), a+.05*self.velocity[2])
             elif self.clock() < self.stop_until:
                 self.output(ZERO)
 
@@ -182,6 +212,35 @@ class RosVelocity:
             QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                        lifespan=Duration(seconds=.15)))
 
+        self.latest_pose = None
+        self.executor = None
+        self.pose_thread = None
+        try:
+            from unitree_go.msg import SportModeState
+            from rclpy.executors import SingleThreadedExecutor
+            from rclpy.qos import qos_profile_sensor_data
+            def receive(msg):
+                w,x,y,z = msg.imu_state.quaternion
+                norm = w*w+x*x+y*y+z*z
+                px, py = msg.position[:2]
+                if .98 < norm < 1.02 and math.isfinite(px) and math.isfinite(py):
+                    self.latest_pose = (time.monotonic(), (px,py,math.atan2(2*(w*z+x*y),norm-2*(y*y+z*z))))
+                else:
+                    self.latest_pose = None
+            self.node.create_subscription(SportModeState,'/sportmodestate',receive,qos_profile_sensor_data)
+            self.executor = SingleThreadedExecutor(context=self.context)
+            self.executor.add_node(self.node)
+            self.pose_thread = threading.Thread(target=self.executor.spin, daemon=True)
+            self.pose_thread.start()
+        except ImportError:
+            pass  # Manual control remains available without the optional pose messages.
+
+    def route_pose(self, now):
+        sample = self.latest_pose
+        if not sample or now-sample[0] > .25:
+            raise ValueError('新しい自己位置を取得できません')
+        return sample[1]
+
     def __call__(self, velocity):
         msg = self.Request()
         msg.header.identity.id = time.time_ns()
@@ -191,5 +250,8 @@ class RosVelocity:
         self.publisher.publish(msg)
 
     def close(self):
+        if self.executor:
+            self.executor.shutdown()
+            self.pose_thread.join(timeout=1)
         self.node.destroy_node()
         self.rclpy.shutdown(context=self.context)

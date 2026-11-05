@@ -68,3 +68,12 @@
     refresh();
   }
 })();
+
+(() => {
+  const status = ['recording-status','bag-status'].map(id => document.getElementById(id));
+  const update = () => {
+    document.getElementById('capture-indicator').textContent = status.filter(el => el.textContent.startsWith('●')).map(el => el.id === 'bag-status' ? '● bag記録中' : '● 本体録画中').join(' / ');
+  };
+  const observer = new MutationObserver(update);
+  status.forEach(el => observer.observe(el,{childList:true,subtree:true,characterData:true}));
+})();
