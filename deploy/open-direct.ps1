@@ -6,7 +6,7 @@ Add-Type -AssemblyName System.Drawing
 $package = Join-Path $PSScriptRoot '../delivery/Go2-Remote-PC'
 . (Join-Path $package 'common.ps1')
 $laptopKey = Join-Path $env:USERPROFILE '.ssh/go2_remote_codex_ed25519'
-if (Test-Path -LiteralPath $laptopKey) { $keyPath = $laptopKey }
+if (!(Test-Path -LiteralPath $keyPath) -and (Test-Path -LiteralPath $laptopKey)) { $keyPath = $laptopKey }
 $form = New-Object Windows.Forms.Form
 $form.Text = 'Go2 遠隔操作'
 $form.Font = New-Object Drawing.Font('Yu Gothic UI',11)
@@ -101,7 +101,7 @@ function Start-Tunnel($address) {
 $timer.add_Tick({
     try {
         if ((Get-Date) -lt $script:next) { return }
-        if (!(Test-Path -LiteralPath $keyPath)) { throw 'このPCにはGo2用のSSH鍵がありません。配布版の初期設定が必要です。' }
+        if (!(Test-Path -LiteralPath $keyPath)) { throw 'このPCにはGo2用のSSH鍵がありません。Setup-Go2.cmdを一度実行してください。' }
         if ($script:child -and !$script:child.HasExited) {
             $ok = $false
             try {

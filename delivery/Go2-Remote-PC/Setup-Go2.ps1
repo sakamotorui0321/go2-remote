@@ -1,4 +1,10 @@
+param([string]$RobotAddress,[string]$IdentityFile)
 . "$PSScriptRoot/common.ps1"
+if ($RobotAddress) { $target = $cfg.User + '@' + $RobotAddress }
+if ($IdentityFile) {
+    $keyPath = $IdentityFile
+    $sshKey = $sshBase + @('-i',$keyPath,'-o','IdentitiesOnly=yes')
+}
 New-Item -ItemType Directory -Force -Path (Split-Path $keyPath) | Out-Null
 if (-not (Test-Path -LiteralPath $keyPath)) {
     Write-Host 'Create a NEW key for this PC. Choose a passphrase, or press Enter for none.'
@@ -28,6 +34,6 @@ $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($registratio
 $remoteCommand = "printf %s $encoded | base64 -d | sh"
 & ssh @sshBase -o PubkeyAuthentication=no -o PreferredAuthentications=password $target $remoteCommand
 if ($LASTEXITCODE -ne 0) { throw 'Registration failed. Ask the robot owner to register the .pub file; never send the private key.' }
-& ssh @sshKey $target 'printf "SSH key OK\n"; hostname'
+& ssh @sshKey -o PreferredAuthentications=publickey $target 'printf "SSH key OK\n"; hostname'
 if ($LASTEXITCODE -ne 0) { throw 'Key login failed' }
 Write-Host 'Setup complete. If the key has a passphrase, load it into ssh-agent before starting.'
