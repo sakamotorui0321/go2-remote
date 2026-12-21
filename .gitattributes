@@ -1,0 +1,2 @@
+deploy/run-arm.sh text eol=lf
+deploy/d1-feedback.sh text eol=lf

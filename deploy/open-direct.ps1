@@ -89,6 +89,7 @@ function Fill-Targets {
     $script:dns = [Net.Dns]::GetHostAddressesAsync('ubuntu.local')
 }
 function Start-Tunnel($address) {
+    $script:activeAddress = $address
     $params = $sshBase + @('-o','BatchMode=yes','-o','IdentitiesOnly=yes','-i',$keyPath,
         '-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=5','-o','ServerAliveCountMax=2',
         '-N','-L',"127.0.0.1:${port}:127.0.0.1:8090",($cfg.User+'@'+$address))
@@ -110,6 +111,14 @@ $timer.add_Tick({
             } catch {}
             $link.Enabled = $ok
             if ($ok) {
+                # Only offer a D1 session on explicitly configured installations.
+                if (!$script:everReady -and $script:activeAddress -match '^[0-9a-zA-Z:.%_-]+$' -and
+                    (Test-Path -LiteralPath "$PSScriptRoot/../config.d1.local.json" -PathType Leaf) -and
+                    (Test-Path -LiteralPath "$PSScriptRoot/../artifacts/d1-check-20261216/d1_model.zip" -PathType Leaf) -and
+                    (Test-Path -LiteralPath "$PSScriptRoot/start-arm.ps1" -PathType Leaf)) {
+                    $armArgs = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSScriptRoot + '\start-arm.ps1" -NoBrowser -RobotAddress "' + $script:activeAddress + '"'
+                    Start-Process powershell.exe -ArgumentList $armArgs -WindowStyle Hidden -ErrorAction Continue
+                }
                 $script:everReady = $true
                 $status.Text = 'Go2に接続しました。下のリンクをクリックしてください。'
                 $hint.Text = '操作中はこのウィンドウを開いたままにしてください。閉じると接続が終了します。'

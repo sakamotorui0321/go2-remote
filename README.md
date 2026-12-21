@@ -19,6 +19,17 @@ Go2搭載PCに配置する遠隔閲覧アプリです。既存の前面カメラ
 - [映像通信量削減・遅延の測定結果と限界](docs/video-optimization.md)
 - [長押し操作の仕様](docs/hold-control.md)
 
+## D1-550 アームの開発（revision 12）
+
+実機に接続せずに制御と画面の変更を確認できます。リポジトリのルートで Python 3.12 を使い、次のテストを実行してください。
+
+```powershell
+python -B -m unittest tests.test_arm tests.test_d1_config tests.test_d1_inward tests.test_d1_jog tests.test_d1_local tests.test_d1_model tests.test_d1_observation tests.test_d1_program tests.test_d1_sequence tests.test_server
+```
+
+- [D1 開発ガイド](docs/d1-arm.md)にモデルの入手・照合、模擬ブラウザ試験、制御の流れをまとめています。メッシュを使う試験には別途モデルと依存ライブラリが必要です。
+- Windows で練習モデルを開く入口は `Start-Go2-Arm-Practice.cmd` です。通常の `Start-Go2-Arm.cmd` は実機接続用です。[ローカル設定](docs/d1-local.md)は Git 管理外で準備してください。
+
 ## ノートPCからGo2とデスクトップを起動する
 
 **WindowsのノートPCのPowerShell** で以下を実行します。両機は電源ON・ネット接続済み、ノートPCは共有を許可されたTailscaleへログインしておいてください。デスクトップは `agono` でWindowsにログインしたままにします（画面ロックは可、ログアウト・スリープは不可）。この操作は電源投入ではなく、プログラムの起動です。
