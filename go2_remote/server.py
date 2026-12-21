@@ -37,7 +37,7 @@ def load_config(path=None):
     return config
 
 
-def handler_for(config, sensors=None, desktop=None, control=None, frames=None, recorder=None, bags=None):
+def handler_for(config, sensors=None, desktop=None, control=None, frames=None, recorder=None, bags=None, arm=None):
     if sensors is not None and desktop is not None:
         raise ValueError('Choose either local sensors or desktop upstream')
     backend = desktop if desktop is not None else sensors
@@ -49,6 +49,23 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None, r
         def setup(self):
             super().setup()
             self.connection.settimeout(2)
+
+        def handle_one_request(self):
+            # A browser can close a speculative or idle keep-alive connection
+            # before sending the next request line.
+            self.raw_requestline = None
+            try:
+                super().handle_one_request()
+            except ConnectionResetError:
+                if self.raw_requestline is not None:
+                    raise
+                self.close_connection = True
+
+        def log_error(self, fmt, *args):
+            if (arm is not None and getattr(self, 'raw_requestline', None) is None
+                    and fmt.startswith('Request timed out')):
+                return
+            super().log_error(fmt, *args)
 
         def send_bytes(self, status, body, kind, metadata=None):
             self.send_response(status)
@@ -63,10 +80,11 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None, r
                 self.send_header('Connection', 'close')
             for name, value in (metadata or {}).items():
                 self.send_header(name, value)
-            self.end_headers()
             try:
+                self.end_headers()
                 self.wfile.write(body)
-            except (BrokenPipeError, ConnectionResetError):
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                self.close_connection = True
                 pass  # The viewer may cancel a request when changing sources.
 
         def send_json(self, status, value):
@@ -75,6 +93,34 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None, r
         def do_GET(self):
             path = urlsplit(self.path).path
             query = parse_qs(urlsplit(self.path).query)
+            if path == '/arm' and arm is None:
+                self.send_response(302)
+                self.send_header('Location', 'http://127.0.0.1:8096/arm')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            if arm and path == '/api/arm':
+                self.send_json(200, arm.state())
+                return
+            if arm and path == '/api/arm/j6' and hasattr(arm,'j6_report'):
+                # This diagnostic is only for local viewers and the laptop collector.
+                if self.client_address[0] not in ('127.0.0.1','::1') or urlsplit(
+                        'http://'+self.headers.get('Host','')).hostname not in ('127.0.0.1','localhost','::1'):
+                    self.send_json(403,{'error':'local_only'})
+                    return
+                self.send_json(200,arm.j6_report())
+                return
+            if arm and path == '/api/arm/frame':
+                if hasattr(arm, 'frame_packet'):
+                    image, age = arm.frame_packet()
+                else:
+                    image, age = arm.frame(), None
+                if image:
+                    metadata = {'X-D1-Frame-Age-Ms': str(age)} if age is not None else {}
+                    self.send_bytes(200, image, 'image/jpeg', metadata)
+                else:
+                    self.send_json(503, {'error': 'rviz_unavailable'})
+                return
             if path == '/api/bags':
                 self.send_json(200, bags.status() if bags else {'available': False})
                 return
@@ -150,6 +196,9 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None, r
                 self.send_json(200, result)
                 return
             files = {'/': ('index.html', 'text/html; charset=utf-8'),
+                     '/arm': ('arm.html', 'text/html; charset=utf-8'),
+                     '/arm.js': ('arm.js', 'text/javascript; charset=utf-8'),
+                     '/arm.css': ('arm.css', 'text/css; charset=utf-8'),
                      '/architecture': ('architecture.html', 'text/html; charset=utf-8'),
                      '/recording.js': ('recording.js', 'text/javascript; charset=utf-8'),
                      '/bags.js': ('bags.js', 'text/javascript; charset=utf-8'),
@@ -166,15 +215,16 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None, r
             self.send_bytes(200, (WEB / name).read_bytes(), kind)
 
         def do_POST(self):
+            arm_request = arm is not None and self.path in ('/api/arm/display', '/api/arm/jog')
             recording = self.path in ('/api/recording', '/api/bags')
             manager = bags if self.path == '/api/bags' else recorder
             if recording and manager is None:
                 self.send_json(503, {'error': 'recording_requires_go2_direct_connection'})
                 return
-            if not recording and control is None:
+            if not recording and not arm_request and control is None:
                 self.send_json(403, {'error': 'control_disabled'})
                 return
-            if self.path not in ('/api/control', '/api/recording', '/api/bags'):
+            if not arm_request and self.path not in ('/api/control', '/api/recording', '/api/bags'):
                 self.send_json(404, {'error': 'not_found'})
                 return
             # Cross-origin forms/fetch cannot send commands, including on the tailnet.
@@ -198,14 +248,18 @@ def handler_for(config, sensors=None, desktop=None, control=None, frames=None, r
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data, dict):
                     raise ValueError('invalid_command')
-                self.send_json(200, (manager if recording else control).command(data))
+                if arm_request and self.path == '/api/arm/jog':
+                    self.send_json(200, arm.jog(data))
+                    return
+                target = arm if arm_request else manager if recording else control
+                self.send_json(200, target.command(data))
             except (ValueError, TypeError) as exc:
                 self.send_json(409, {'error': str(exc)})
             except (OSError, RuntimeError):
                 self.send_json(503, {'error': 'control_unavailable'})
 
         def log_message(self, fmt, *args):
-            if urlsplit(getattr(self, 'path', '')).path not in ('/api/frame', '/api/cloud', '/api/status', '/api/control'):
+            if urlsplit(getattr(self, 'path', '')).path not in ('/api/frame', '/api/cloud', '/api/status', '/api/control', '/api/arm', '/api/arm/frame','/api/arm/j6'):
                 super().log_message(fmt, *args)
 
     return Handler

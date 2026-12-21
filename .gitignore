@@ -23,3 +23,10 @@ delivery/Go2-Remote-PC/MANIFEST.json
 /viewers/pointcloud/data/
 /viewers/pointcloud/output/
 /viewers/pointcloud/*.zip
+
+# D1 workstation settings, host verification and private measurements
+/config.d1.local.json
+*.dpapi
+arm_known_hosts
+/d1-runs/
+/d1-measurements/

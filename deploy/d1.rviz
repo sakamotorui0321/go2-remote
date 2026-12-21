@@ -1,0 +1,61 @@
+Panels: []
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Alpha: 0.45
+      Cell Size: 0.1
+      Plane Cell Count: 18
+      Color: 76; 112; 140
+      Reference Frame: <Fixed Frame>
+      Value: true
+    - Class: rviz_default_plugins/RobotModel
+      Name: D1
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        Depth: 1
+      Visual Enabled: true
+      Collision Enabled: false
+      Value: true
+    - Class: rviz_default_plugins/Marker
+      Name: Joint
+      Enabled: true
+      Topic:
+        Value: /d1_focus
+        Depth: 5
+      Value: true
+  Enabled: true
+  Global Options:
+    Background Color: 14; 25; 39
+    Fixed Frame: base_link
+    Frame Rate: 20
+  Name: D1
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 0.96
+      Focal Point:
+        X: 0.045
+        Y: 0
+        Z: 0.22
+      Near Clip Distance: 0.01
+      Pitch: 0.36
+      Yaw: 5.04
+      Target Frame: <Fixed Frame>
+      Value: Orbit (rviz)
+Window Geometry:
+  Height: 720
+  Width: 1060
+  X: 0
+  Y: 0
+  Hide Left Dock: true
+  Hide Right Dock: true

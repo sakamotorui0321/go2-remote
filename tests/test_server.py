@@ -1,3 +1,4 @@
+import http.client
 import json
 import tempfile
 import threading
@@ -5,6 +6,7 @@ import socket
 import contextlib
 import io
 import unittest
+from unittest.mock import Mock
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -14,6 +16,30 @@ from go2_remote.server import load_config, handler_for
 
 
 class ServerTests(unittest.TestCase):
+    def test_arm_link_redirects_without_enabling_remote_control(self):
+        with self.client.open(self.base + '/') as response:
+            self.assertIn(b'href="/arm"', response.read())
+        with contextlib.closing(http.client.HTTPConnection(*self.server.server_address, timeout=3)) as client:
+            client.request('GET', '/arm')
+            with client.getresponse() as response:
+                self.assertEqual(response.status, 302)
+                self.assertEqual(response.getheader('Location'), 'http://127.0.0.1:8096/arm')
+        with self.assertRaises(urllib.error.HTTPError) as err:
+            self.client.open(self.base + '/api/arm/jog', data=b'{}')
+        self.assertEqual(err.exception.code, 403)
+
+    def test_arm_browser_disconnect_before_request(self):
+        cls = handler_for(load_config(), arm=object())
+        for exc in (ConnectionResetError(), TimeoutError()):
+            handler = cls.__new__(cls)
+            handler.rfile = Mock()
+            handler.rfile.readline.side_effect = exc
+            handler.log_message = Mock()
+            handler.raw_requestline = b'GET /arm HTTP/1.1\r\n'
+            handler.handle_one_request()
+            self.assertTrue(handler.close_connection)
+            handler.log_message.assert_not_called()
+
     def test_idle_connection_times_out_before_path_without_traceback(self):
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors):
